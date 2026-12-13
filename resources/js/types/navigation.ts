@@ -12,3 +12,11 @@ export type NavItem = {
     icon?: LucideIcon | null;
     isActive?: boolean;
 };
+
+export type SidebarNavItem = {
+    key: string;
+    title: string;
+    href: string;
+    icon: string;
+    badge?: number;
+};

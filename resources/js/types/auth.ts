@@ -4,6 +4,8 @@ export type User = {
     email: string;
     avatar?: string;
     email_verified_at: string | null;
+    is_system_admin?: boolean;
+    is_active?: boolean;
     /* @chisel-2fa */
     two_factor_enabled?: boolean;
     /* @end-chisel-2fa */
@@ -14,6 +16,8 @@ export type User = {
 
 export type Auth = {
     user: User;
+    roles: string[];
+    roleLabel: string | null;
 };
 
 /* @chisel-passkeys */

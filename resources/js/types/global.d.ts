@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { SidebarNavItem } from '@/types/navigation';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -11,6 +12,8 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            navigation: SidebarNavItem[];
+            unreadNotificationsCount: number;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

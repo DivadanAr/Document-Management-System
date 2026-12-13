@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -20,6 +21,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property bool $is_system_admin
+ * @property bool $is_active
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -44,9 +47,95 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_system_admin' => 'boolean',
+            'is_active' => 'boolean',
             /* @chisel-2fa */
             'two_factor_confirmed_at' => 'datetime',
             /* @end-chisel-2fa */
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return (bool) $this->is_system_admin;
+    }
+
+    public function isManajer(): bool
+    {
+        return DB::table('folder_access')
+            ->where('user_id', $this->id)
+            ->where('role', 'manajer')
+            ->exists();
+    }
+
+    public function isStaff(): bool
+    {
+        return true;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return match (strtolower($role)) {
+            'admin' => $this->isAdmin(),
+            'manajer' => $this->isManajer(),
+            'staff' => $this->isStaff(),
+            default => false,
+        };
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    public function hasAnyRole(array $roles): bool
+    {
+        foreach ($roles as $role) {
+            if ($this->hasRole($role)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function roles(): array
+    {
+        $roles = [];
+
+        if ($this->isAdmin()) {
+            $roles[] = 'Admin';
+        }
+
+        if ($this->isManajer()) {
+            $roles[] = 'Manajer';
+        }
+
+        if ($roles === []) {
+            $roles[] = 'Staff';
+        }
+
+        return $roles;
+    }
+
+    public function roleLabel(): string
+    {
+        return implode(' • ', $this->roles());
+    }
+
+    public function unreadNotificationsCount(): int
+    {
+        return DB::table('notifications')
+            ->where('user_id', $this->id)
+            ->where('is_read', false)
+            ->count();
+    }
+
+    public function pendingReviewCount(): int
+    {
+        return DB::table('document_approvals')
+            ->where('decision', 'pending')
+            ->count();
     }
 }
