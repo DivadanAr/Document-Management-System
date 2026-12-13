@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Enums\AccessRole;
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -10,7 +12,7 @@ use Illuminate\Support\Facades\Hash;
 class DemoUserSeeder extends Seeder
 {
     /**
-     * Seed development demo accounts for Admin, Manajer, and Staff roles.
+     * Seed development demo accounts for Admin, Manajer, Staff, and mixed-access testing.
      */
     public function run(): void
     {
@@ -25,6 +27,7 @@ class DemoUserSeeder extends Seeder
             ],
         );
         $admin->forceFill([
+            'role' => UserRole::Staff,
             'is_system_admin' => true,
             'is_active' => true,
         ])->save();
@@ -38,6 +41,7 @@ class DemoUserSeeder extends Seeder
             ],
         );
         $manajer->forceFill([
+            'role' => UserRole::Manajer,
             'is_system_admin' => false,
             'is_active' => true,
         ])->save();
@@ -51,47 +55,71 @@ class DemoUserSeeder extends Seeder
             ],
         );
         $staff->forceFill([
+            'role' => UserRole::Staff,
             'is_system_admin' => false,
             'is_active' => true,
         ])->save();
 
-        $existingFolder = DB::table('folders')
-            ->whereNull('parent_id')
-            ->where('name', 'Dokumen Umum')
-            ->first();
-
-        if ($existingFolder) {
-            $folderId = $existingFolder->id;
-        } else {
-            $folderId = DB::table('folders')->insertGetId([
-                'parent_id' => null,
-                'name' => 'Dokumen Umum',
-                'created_by' => $admin->id,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        }
-
-        DB::table('folder_access')->updateOrInsert(
+        $campuran = User::query()->updateOrCreate(
+            ['email' => 'campuran@filenta.test'],
             [
-                'folder_id' => $folderId,
-                'user_id' => $manajer->id,
-            ],
-            [
-                'role' => 'manajer',
-                'assigned_by' => $admin->id,
-                'created_at' => $now,
+                'name' => 'Dimas Pratama',
+                'password' => Hash::make('password'),
+                'email_verified_at' => $now,
             ],
         );
+        $campuran->forceFill([
+            'role' => UserRole::Manajer,
+            'is_system_admin' => false,
+            'is_active' => true,
+        ])->save();
 
+        $generalFolderId = $this->findOrCreateRootFolder('Dokumen Umum', $admin->id, $now);
+        $financeFolderId = $this->findOrCreateRootFolder('Keuangan', $admin->id, $now);
+
+        $this->assignFolderAccess($generalFolderId, $manajer->id, AccessRole::Manajer, $admin->id, $now);
+        $this->assignFolderAccess($generalFolderId, $staff->id, AccessRole::Staff, $admin->id, $now);
+
+        // Aturan (d) dan (e): user ber-role 'manajer' berperan 'manajer' di satu folder dan 'staff' di folder lain
+        $this->assignFolderAccess($generalFolderId, $campuran->id, AccessRole::Staff, $admin->id, $now);
+        $this->assignFolderAccess($financeFolderId, $campuran->id, AccessRole::Manajer, $admin->id, $now);
+    }
+
+    private function findOrCreateRootFolder(string $name, int $createdBy, mixed $now): int
+    {
+        $existing = DB::table('folders')
+            ->whereNull('parent_id')
+            ->where('name', $name)
+            ->first();
+
+        if ($existing) {
+            return (int) $existing->id;
+        }
+
+        return DB::table('folders')->insertGetId([
+            'parent_id' => null,
+            'name' => $name,
+            'created_by' => $createdBy,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    private function assignFolderAccess(
+        int $folderId,
+        int $userId,
+        AccessRole $role,
+        int $assignedBy,
+        mixed $now,
+    ): void {
         DB::table('folder_access')->updateOrInsert(
             [
                 'folder_id' => $folderId,
-                'user_id' => $staff->id,
+                'user_id' => $userId,
             ],
             [
-                'role' => 'staff',
-                'assigned_by' => $admin->id,
+                'role' => $role->value,
+                'assigned_by' => $assignedBy,
                 'created_at' => $now,
             ],
         );

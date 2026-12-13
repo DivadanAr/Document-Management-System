@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AccessRole;
+use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,6 +21,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property UserRole $role
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property bool $is_system_admin
@@ -47,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
             'is_system_admin' => 'boolean',
             'is_active' => 'boolean',
             /* @chisel-2fa */
@@ -62,15 +66,41 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function isManajer(): bool
     {
-        return DB::table('folder_access')
-            ->where('user_id', $this->id)
-            ->where('role', 'manajer')
-            ->exists();
+        return $this->role === UserRole::Manajer;
     }
 
     public function isStaff(): bool
     {
         return true;
+    }
+
+    public function canBeAssignedAs(AccessRole $role): bool
+    {
+        if ($role === AccessRole::Manajer) {
+            return $this->isManajer();
+        }
+
+        return true;
+    }
+
+    public function folderAccessRole(int $folderId): ?AccessRole
+    {
+        $role = DB::table('folder_access')
+            ->where('folder_id', $folderId)
+            ->where('user_id', $this->id)
+            ->value('role');
+
+        return is_string($role) ? AccessRole::tryFrom($role) : null;
+    }
+
+    public function documentAccessRole(int $documentId): ?AccessRole
+    {
+        $role = DB::table('document_access')
+            ->where('document_id', $documentId)
+            ->where('user_id', $this->id)
+            ->value('role');
+
+        return is_string($role) ? AccessRole::tryFrom($role) : null;
     }
 
     public function hasRole(string $role): bool

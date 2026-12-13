@@ -2,6 +2,7 @@ export type User = {
     id: number;
     name: string;
     email: string;
+    role?: 'staff' | 'manajer';
     avatar?: string;
     email_verified_at: string | null;
     is_system_admin?: boolean;

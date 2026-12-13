@@ -15,7 +15,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         'title' => 'Notifikasi',
     ])->name('notifications.index');
 
-    Route::middleware(['role:manajer,admin'])->group(function () {
+    Route::middleware(['role:manajer'])->group(function () {
         Route::inertia('antrian-review', 'placeholder', [
             'title' => 'Antrian Review',
         ])->name('reviews.index');
