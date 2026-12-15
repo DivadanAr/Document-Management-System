@@ -1,3 +1,11 @@
+export type * from './audit-logs';
 export type * from './auth';
+export type * from './dashboard';
+export type * from './documents';
+export type * from './folders';
 export type * from './navigation';
+export type * from './notifications';
+export type * from './tags';
+export type * from './trash';
 export type * from './ui';
+export type * from './users';

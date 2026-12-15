@@ -1,19 +1,33 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
+use App\Http\Controllers\Admin\FolderAccessController as AdminFolderAccessController;
+use App\Http\Controllers\Admin\TagController as AdminTagController;
+use App\Http\Controllers\Admin\TrashController as AdminTrashController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\NotificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
 
-    Route::inertia('dokumen', 'placeholder', [
-        'title' => 'Dokumen',
-    ])->name('documents.index');
+    Route::get('dokumen', [DocumentController::class, 'index'])->name('documents.index');
+    Route::get('dokumen/upload', [DocumentController::class, 'create'])->name('documents.create');
+    Route::post('dokumen', [DocumentController::class, 'store'])->name('documents.store');
+    Route::get('dokumen/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('dokumen/{document}/pratinjau', [DocumentController::class, 'preview'])->name('documents.preview');
+    Route::patch('dokumen/{document}/ocr', [DocumentController::class, 'updateOcr'])->name('documents.ocr.update');
+    Route::post('dokumen/{document}/ajukan-review', [DocumentController::class, 'submitReview'])->name('documents.submit-review');
+    Route::get('dokumen/{document}/unduh', [DocumentController::class, 'download'])->name('documents.download');
+    Route::delete('dokumen/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
-    Route::inertia('notifikasi', 'placeholder', [
-        'title' => 'Notifikasi',
-    ])->name('notifications.index');
+    Route::get('notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::patch('notifikasi/{id}/baca', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::post('notifikasi/baca-semua', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
     Route::middleware(['role:manajer'])->group(function () {
         Route::inertia('antrian-review', 'placeholder', [
@@ -22,17 +36,22 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::middleware(['role:admin'])->prefix('admin')->name('admin.')->group(function () {
-        Route::inertia('pengguna', 'placeholder', [
-            'title' => 'Pengguna',
-        ])->name('users.index');
+        Route::get('pengguna', [AdminUserController::class, 'index'])->name('users.index');
+        Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');
+        Route::patch('pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::post('pengguna/{user}/reset-password', [AdminUserController::class, 'sendPasswordReset'])
+            ->name('users.reset-password');
 
-        Route::inertia('master-tag', 'placeholder', [
-            'title' => 'Master Tag',
-        ])->name('tags.index');
+        Route::get('master-tag', [AdminTagController::class, 'index'])->name('tags.index');
+        Route::post('master-tag', [AdminTagController::class, 'store'])->name('tags.store');
+        Route::patch('master-tag/{tag}', [AdminTagController::class, 'update'])->name('tags.update');
 
-        Route::inertia('folder-akses', 'placeholder', [
-            'title' => 'Folder & Akses',
-        ])->name('folder-access.index');
+        Route::get('folder-akses/{folder?}', [AdminFolderAccessController::class, 'index'])->name('folder-access.index');
+        Route::post('folder-akses', [AdminFolderAccessController::class, 'store'])->name('folder-access.store');
+        Route::patch('folder-akses/{folder}', [AdminFolderAccessController::class, 'update'])->name('folder-access.update');
+        Route::delete('folder-akses/{folder}', [AdminFolderAccessController::class, 'destroy'])->name('folder-access.destroy');
+        Route::post('folder-akses/{folder}/akses', [AdminFolderAccessController::class, 'storeAccess'])->name('folder-access.access.store');
+        Route::delete('folder-akses/{folder}/akses/{access}', [AdminFolderAccessController::class, 'destroyAccess'])->name('folder-access.access.destroy');
 
         Route::inertia('struktur-folder', 'placeholder', [
             'title' => 'Struktur Folder',
@@ -42,13 +61,13 @@ Route::middleware(['auth', 'active'])->group(function () {
             'title' => 'Hak Akses',
         ])->name('access.index');
 
-        Route::inertia('trash', 'placeholder', [
-            'title' => 'Trash',
-        ])->name('trash.index');
+        Route::get('trash', [AdminTrashController::class, 'index'])->name('trash.index');
+        Route::post('trash/dokumen/{id}/pulihkan', [AdminTrashController::class, 'restoreDocument'])->name('trash.documents.restore');
+        Route::delete('trash/dokumen/{id}', [AdminTrashController::class, 'forceDeleteDocument'])->name('trash.documents.force-delete');
+        Route::post('trash/folder/{id}/pulihkan', [AdminTrashController::class, 'restoreFolder'])->name('trash.folders.restore');
+        Route::delete('trash/folder/{id}', [AdminTrashController::class, 'forceDeleteFolder'])->name('trash.folders.force-delete');
 
-        Route::inertia('audit-log', 'placeholder', [
-            'title' => 'Audit Log',
-        ])->name('audit-logs.index');
+        Route::get('audit-log', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
     });
 });
 
