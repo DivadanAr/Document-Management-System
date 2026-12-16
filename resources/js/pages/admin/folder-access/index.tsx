@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import {
     Dialog,
     DialogContent,
@@ -107,7 +108,8 @@ function FolderFormModal({
     useEffect(() => {
         if (open) {
             form.setData({
-                name: mode === 'rename' && targetFolder ? targetFolder.name : '',
+                name:
+                    mode === 'rename' && targetFolder ? targetFolder.name : '',
                 parent_id: parentFolder?.id ?? null,
             });
             form.clearErrors();
@@ -122,7 +124,9 @@ function FolderFormModal({
             form.patch(`/admin/folder-akses/${targetFolder.id}`, {
                 preserveScroll: true,
                 onSuccess: () => {
-                    toast.success(`Folder berhasil diubah menjadi "${form.data.name}".`);
+                    toast.success(
+                        `Folder berhasil diubah menjadi "${form.data.name}".`,
+                    );
                     onOpenChange(false);
                 },
             });
@@ -186,9 +190,13 @@ function FolderFormModal({
                         <Input
                             id="folder-name"
                             value={form.data.name}
-                            onChange={(e) => form.setData('name', e.target.value)}
+                            onChange={(e) =>
+                                form.setData('name', e.target.value)
+                            }
                             placeholder={
-                                parentFolder ? 'Mis. Onboarding' : 'Mis. Kepegawaian'
+                                parentFolder
+                                    ? 'Mis. Onboarding'
+                                    : 'Mis. Kepegawaian'
                             }
                             autoFocus
                             required
@@ -281,13 +289,37 @@ function FolderDetailModal({
         });
     };
 
+    const [pendingDeleteAccess, setPendingDeleteAccess] = useState<{
+        accessId: number;
+        userName: string;
+    } | null>(null);
+    const [isRemovingAccess, setIsRemovingAccess] = useState(false);
+
     const handleRemoveAccess = (accessId: number, userName: string) => {
-        router.delete(`/admin/folder-akses/${folder.id}/akses/${accessId}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                toast.success(`Akses ${userName} dihapus dari folder.`);
+        setPendingDeleteAccess({ accessId, userName });
+    };
+
+    const confirmRemoveAccess = () => {
+        if (!pendingDeleteAccess) {
+            return;
+        }
+
+        setIsRemovingAccess(true);
+        router.delete(
+            `/admin/folder-akses/${folder.id}/akses/${pendingDeleteAccess.accessId}`,
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(
+                        `Akses ${pendingDeleteAccess.userName} dihapus dari folder.`,
+                    );
+                },
+                onFinish: () => {
+                    setIsRemovingAccess(false);
+                    setPendingDeleteAccess(null);
+                },
             },
-        });
+        );
     };
 
     return (
@@ -318,25 +350,33 @@ function FolderDetailModal({
                             </span>
                         </div>
                         <div className="flex items-center justify-between gap-4">
-                            <span className="text-muted-foreground">Dibuat oleh</span>
+                            <span className="text-muted-foreground">
+                                Dibuat oleh
+                            </span>
                             <span className="font-semibold text-foreground">
                                 {folder.creatorName}
                             </span>
                         </div>
                         <div className="flex items-center justify-between gap-4">
-                            <span className="text-muted-foreground">Dibuat</span>
+                            <span className="text-muted-foreground">
+                                Dibuat
+                            </span>
                             <span className="font-semibold text-foreground">
                                 {folder.createdAt}
                             </span>
                         </div>
                         <div className="flex items-center justify-between gap-4">
-                            <span className="text-muted-foreground">Dokumen</span>
+                            <span className="text-muted-foreground">
+                                Dokumen
+                            </span>
                             <span className="font-semibold text-foreground">
                                 {folder.documentCount}
                             </span>
                         </div>
                         <div className="flex items-center justify-between gap-4">
-                            <span className="text-muted-foreground">Subfolder</span>
+                            <span className="text-muted-foreground">
+                                Subfolder
+                            </span>
                             <span className="font-semibold text-foreground">
                                 {folder.subfolderCount}
                             </span>
@@ -401,7 +441,8 @@ function FolderDetailModal({
                             </div>
                         ) : (
                             <p className="mt-2 text-[12px] text-muted-foreground">
-                                Belum ada pengguna yang diberi akses ke folder ini.
+                                Belum ada pengguna yang diberi akses ke folder
+                                ini.
                             </p>
                         )}
 
@@ -415,16 +456,19 @@ function FolderDetailModal({
                                         value={accessForm.data.user_id}
                                         onChange={(e) => {
                                             const nextUserId = e.target.value;
-                                            const nextUser = availableUsers.find(
-                                                (u) =>
-                                                    String(u.id) === nextUserId,
-                                            );
+                                            const nextUser =
+                                                availableUsers.find(
+                                                    (u) =>
+                                                        String(u.id) ===
+                                                        nextUserId,
+                                                );
                                             accessForm.setData((prev) => ({
                                                 ...prev,
                                                 user_id: nextUserId,
                                                 role:
                                                     nextUser &&
-                                                    nextUser.role !== 'manajer' &&
+                                                    nextUser.role !==
+                                                        'manajer' &&
                                                     prev.role === 'reviewer'
                                                         ? 'contributor'
                                                         : prev.role,
@@ -544,6 +588,19 @@ function FolderDetailModal({
                     </div>
                 </div>
             </DialogContent>
+
+            <ConfirmDeleteDialog
+                open={pendingDeleteAccess !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isRemovingAccess) {
+                        setPendingDeleteAccess(null);
+                    }
+                }}
+                description={`Apakah Anda yakin ingin menghapus akses "${pendingDeleteAccess?.userName ?? ''}" dari folder ini? Tindakan ini tidak dapat dikembalikan.`}
+                confirmLabel="Ya, Hapus"
+                isProcessing={isRemovingAccess}
+                onConfirm={confirmRemoveAccess}
+            />
         </Dialog>
     );
 }
@@ -592,9 +649,7 @@ export default function FolderAccessIndex({
                 doc.title.toLowerCase().includes(query) ||
                 doc.documentNumber.toLowerCase().includes(query) ||
                 doc.ownerName.toLowerCase().includes(query) ||
-                doc.tags.some((tag) =>
-                    tag.name.toLowerCase().includes(query),
-                ),
+                doc.tags.some((tag) => tag.name.toLowerCase().includes(query)),
         );
     }, [documents, searchQuery]);
 
@@ -622,13 +677,15 @@ export default function FolderAccessIndex({
         );
     };
 
+    const [pendingDelete, setPendingDelete] = useState<
+        | { type: 'document'; doc: DocumentItem }
+        | { type: 'folder'; folder: FolderItem }
+        | null
+    >(null);
+    const [isDeletingItem, setIsDeletingItem] = useState(false);
+
     const handleDeleteDocument = (doc: DocumentItem) => {
-        router.delete(`/dokumen/${doc.id}`, {
-            preserveScroll: true,
-            onSuccess: () => {
-                toast.success(`"${doc.title}" dipindahkan ke Trash.`);
-            },
-        });
+        setPendingDelete({ type: 'document', doc });
     };
 
     const openCreateModal = (parent: FolderItem | null) => {
@@ -651,10 +708,40 @@ export default function FolderAccessIndex({
     };
 
     const handleDeleteFolder = (folder: FolderItem) => {
+        setPendingDelete({ type: 'folder', folder });
+    };
+
+    const confirmDeleteItem = () => {
+        if (!pendingDelete) {
+            return;
+        }
+
+        setIsDeletingItem(true);
+
+        if (pendingDelete.type === 'document') {
+            const { doc } = pendingDelete;
+            router.delete(`/dokumen/${doc.id}`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(`"${doc.title}" dipindahkan ke Trash.`);
+                },
+                onFinish: () => {
+                    setIsDeletingItem(false);
+                    setPendingDelete(null);
+                },
+            });
+            return;
+        }
+
+        const { folder } = pendingDelete;
         router.delete(`/admin/folder-akses/${folder.id}`, {
             preserveScroll: true,
             onSuccess: () => {
                 toast.success(`Folder "${folder.name}" dipindahkan ke Trash.`);
+            },
+            onFinish: () => {
+                setIsDeletingItem(false);
+                setPendingDelete(null);
             },
         });
     };
@@ -681,7 +768,9 @@ export default function FolderAccessIndex({
 
     return (
         <>
-            <Head title={currentFolder ? currentFolder.name : 'Folder & Akses'} />
+            <Head
+                title={currentFolder ? currentFolder.name : 'Folder & Akses'}
+            />
 
             <div className="space-y-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -943,7 +1032,8 @@ export default function FolderAccessIndex({
                                                 <span
                                                     className={cn(
                                                         'flex size-9 shrink-0 items-center justify-center rounded-[9px]',
-                                                        doc.status === 'rejected'
+                                                        doc.status ===
+                                                            'rejected'
                                                             ? 'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300'
                                                             : 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
                                                     )}
@@ -1240,6 +1330,23 @@ export default function FolderAccessIndex({
                 onRequestAddSubfolder={(folder) => openCreateModal(folder)}
                 onRequestRename={(folder) => openRenameModal(folder)}
                 onRequestDelete={handleDeleteFolder}
+            />
+
+            <ConfirmDeleteDialog
+                open={pendingDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isDeletingItem) {
+                        setPendingDelete(null);
+                    }
+                }}
+                description={
+                    pendingDelete?.type === 'document'
+                        ? `Apakah Anda yakin ingin menghapus dokumen "${pendingDelete.doc.title}"? Tindakan ini tidak dapat dikembalikan dari daftar folder.`
+                        : `Apakah Anda yakin ingin menghapus folder "${pendingDelete?.folder.name ?? ''}"? Tindakan ini tidak dapat dikembalikan dari daftar folder.`
+                }
+                confirmLabel="Ya, Hapus"
+                isProcessing={isDeletingItem}
+                onConfirm={confirmDeleteItem}
             />
         </>
     );

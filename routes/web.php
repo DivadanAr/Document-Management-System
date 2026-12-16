@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\TagController as AdminTagController;
 use App\Http\Controllers\Admin\TrashController as AdminTrashController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentAiController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\GlobalSearchController;
@@ -28,6 +29,13 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('dokumen/{document}/revisi', [DocumentController::class, 'storeRevision'])->name('documents.revision.store');
     Route::get('dokumen/{document}/pratinjau', [DocumentController::class, 'preview'])->name('documents.preview');
     Route::patch('dokumen/{document}/ocr', [DocumentController::class, 'updateOcr'])->name('documents.ocr.update');
+    Route::get('dokumen/{document}/tanya-ai', [DocumentAiController::class, 'index'])
+        ->name('documents.ai-messages.index');
+    Route::post('dokumen/{document}/tanya-ai', [DocumentAiController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('documents.ask-ai');
+    Route::delete('dokumen/{document}/tanya-ai', [DocumentAiController::class, 'destroy'])
+        ->name('documents.ai-messages.destroy');
     Route::post('dokumen/{document}/ajukan-review', [DocumentController::class, 'submitReview'])->name('documents.submit-review');
     Route::get('dokumen/{document}/unduh', [DocumentController::class, 'download'])->name('documents.download');
     Route::delete('dokumen/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');

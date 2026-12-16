@@ -152,7 +152,7 @@ export async function extractDocumentTextWithOcr(params: {
         fileName,
         mimeType,
         language,
-        maxPages = 5,
+        maxPages = 10,
         signal,
         onProgress,
     } = params;

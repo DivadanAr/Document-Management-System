@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
+import { useState } from 'react';
 import { destroy } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyRegistrationController';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import Heading from '@/components/heading';
 import PasskeyItem from '@/components/passkey-item';
 import PasskeyRegistration from '@/components/passkey-register';
@@ -27,11 +29,29 @@ const EmptyState = () => {
 
 export default function ManagePasskeys(props: Props) {
     const passkeys = props.passkeys ?? [];
+    const [pendingDelete, setPendingDelete] = useState<{
+        id: number;
+        onError: () => void;
+    } | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const handleDelete = (id: number, onError: () => void) => {
-        router.delete(destroy.url(id), {
+        setPendingDelete({ id, onError });
+    };
+
+    const confirmDelete = () => {
+        if (!pendingDelete) {
+            return;
+        }
+
+        setIsDeleting(true);
+        router.delete(destroy.url(pendingDelete.id), {
             preserveScroll: true,
-            onError,
+            onError: pendingDelete.onError,
+            onFinish: () => {
+                setIsDeleting(false);
+                setPendingDelete(null);
+            },
         });
     };
 
@@ -66,6 +86,18 @@ export default function ManagePasskeys(props: Props) {
             </div>
 
             <PasskeyRegistration onSuccess={handleRegisterSuccess} />
+
+            <ConfirmDeleteDialog
+                open={pendingDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isDeleting) {
+                        setPendingDelete(null);
+                    }
+                }}
+                description="Apakah Anda yakin ingin menghapus passkey ini? Tindakan ini tidak dapat dikembalikan."
+                isProcessing={isDeleting}
+                onConfirm={confirmDelete}
+            />
         </div>
     );
 }

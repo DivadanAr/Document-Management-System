@@ -317,7 +317,7 @@ export function DocumentPreviewCard({
                 fileName,
                 mimeType,
                 language: ocrLanguage,
-                maxPages: 5,
+                maxPages: 10,
                 signal: controller.signal,
                 onProgress: (state) => setOcrProgress(state),
             });
@@ -789,7 +789,7 @@ export function DocumentPreviewCard({
                                 {ocrText.trim().length > 0
                                     ? 'Buka tab Hasil OCR untuk melihat, menyalin, atau mengedit teks.'
                                     : isPdf
-                                      ? 'Membaca teks hingga 5 halaman pertama langsung di browser.'
+                                      ? 'Membaca teks hingga 10 halaman pertama langsung di browser.'
                                       : 'Membaca teks dari gambar dokumen langsung di browser.'}
                             </p>
                         </div>

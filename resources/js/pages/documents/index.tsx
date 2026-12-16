@@ -13,7 +13,9 @@ import {
     Trash2,
     Upload,
 } from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -256,11 +258,30 @@ export default function DocumentsIndex({
         );
     };
 
+    const [pendingDeleteDoc, setPendingDeleteDoc] =
+        useState<DocumentItem | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
     const handleDeleteDocument = (doc: DocumentItem) => {
-        router.delete(`/dokumen/${doc.id}`, {
+        setPendingDeleteDoc(doc);
+    };
+
+    const confirmDeleteDocument = () => {
+        if (!pendingDeleteDoc) {
+            return;
+        }
+
+        setIsDeleting(true);
+        router.delete(`/dokumen/${pendingDeleteDoc.id}`, {
             preserveScroll: true,
             onSuccess: () => {
-                toast.success(`Dokumen "${doc.title}" dipindahkan ke Trash.`);
+                toast.success(
+                    `Dokumen "${pendingDeleteDoc.title}" dipindahkan ke Trash.`,
+                );
+            },
+            onFinish: () => {
+                setIsDeleting(false);
+                setPendingDeleteDoc(null);
             },
         });
     };
@@ -601,6 +622,19 @@ export default function DocumentsIndex({
                     </div>
                 </div>
             </div>
+
+            <ConfirmDeleteDialog
+                open={pendingDeleteDoc !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isDeleting) {
+                        setPendingDeleteDoc(null);
+                    }
+                }}
+                description={`Apakah Anda yakin ingin menghapus dokumen "${pendingDeleteDoc?.title ?? ''}"? Tindakan ini tidak dapat dikembalikan dari daftar dokumen.`}
+                confirmLabel="Ya, Hapus"
+                isProcessing={isDeleting}
+                onConfirm={confirmDeleteDocument}
+            />
         </>
     );
 }

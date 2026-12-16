@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { DocumentAiChat } from '@/components/document-ai-chat';
 import { DocumentPreviewCard } from '@/components/document-preview-card';
 import {
     DropdownMenu,
@@ -173,13 +175,25 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
         );
     };
 
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+
     const handleDelete = () => {
+        setDeleteDialogOpen(true);
+    };
+
+    const confirmDelete = () => {
+        setIsDeleting(true);
         router.delete(`/dokumen/${document.id}`, {
             onSuccess: () => {
                 toast.success(
                     `Dokumen "${document.title}" dipindahkan ke Trash.`,
                 );
                 router.visit(`/dokumen?folder=${document.folderId}`);
+            },
+            onFinish: () => {
+                setIsDeleting(false);
+                setDeleteDialogOpen(false);
             },
         });
     };
@@ -610,6 +624,15 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
                             </div>
                         )}
 
+                        <DocumentAiChat
+                            documentId={document.id}
+                            versionId={activeFile?.versionId ?? null}
+                            versionLabel={
+                                activeVersion?.label ?? document.version
+                            }
+                            hasSavedOcr={savedOcrText.trim().length > 0}
+                        />
+
                         {document.description && (
                             <div className="rounded-[14px] border border-border bg-card p-5">
                                 <h2 className="text-[14px] font-bold text-foreground">
@@ -623,6 +646,19 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
                     </div>
                 </div>
             </div>
+
+            <ConfirmDeleteDialog
+                open={deleteDialogOpen}
+                onOpenChange={(open) => {
+                    if (!open && !isDeleting) {
+                        setDeleteDialogOpen(false);
+                    }
+                }}
+                description={`Apakah Anda yakin ingin menghapus dokumen "${document.title}"? Tindakan ini tidak dapat dikembalikan dari halaman dokumen.`}
+                confirmLabel="Ya, Hapus"
+                isProcessing={isDeleting}
+                onConfirm={confirmDelete}
+            />
         </>
     );
 }

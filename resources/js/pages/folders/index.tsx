@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import {
     Dialog,
     DialogContent,
@@ -219,9 +220,7 @@ export default function FoldersIndex({
                 doc.title.toLowerCase().includes(query) ||
                 doc.documentNumber.toLowerCase().includes(query) ||
                 doc.ownerName.toLowerCase().includes(query) ||
-                doc.tags.some((tag) =>
-                    tag.name.toLowerCase().includes(query),
-                ),
+                doc.tags.some((tag) => tag.name.toLowerCase().includes(query)),
         );
     }, [documents, searchQuery]);
 
@@ -249,11 +248,30 @@ export default function FoldersIndex({
         );
     };
 
+    const [pendingDeleteDoc, setPendingDeleteDoc] =
+        useState<DocumentItem | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+
     const handleDeleteDocument = (doc: DocumentItem) => {
-        router.delete(`/dokumen/${doc.id}`, {
+        setPendingDeleteDoc(doc);
+    };
+
+    const confirmDeleteDocument = () => {
+        if (!pendingDeleteDoc) {
+            return;
+        }
+
+        setIsDeleting(true);
+        router.delete(`/dokumen/${pendingDeleteDoc.id}`, {
             preserveScroll: true,
             onSuccess: () => {
-                toast.success(`"${doc.title}" dipindahkan ke Trash.`);
+                toast.success(
+                    `"${pendingDeleteDoc.title}" dipindahkan ke Trash.`,
+                );
+            },
+            onFinish: () => {
+                setIsDeleting(false);
+                setPendingDeleteDoc(null);
             },
         });
     };
@@ -514,7 +532,8 @@ export default function FoldersIndex({
                                                 <span
                                                     className={cn(
                                                         'flex size-9 shrink-0 items-center justify-center rounded-[9px]',
-                                                        doc.status === 'rejected'
+                                                        doc.status ===
+                                                            'rejected'
                                                             ? 'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300'
                                                             : 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
                                                     )}
@@ -779,6 +798,19 @@ export default function FoldersIndex({
                 open={subfolderModalOpen}
                 onOpenChange={setSubfolderModalOpen}
                 parentFolder={currentFolder}
+            />
+
+            <ConfirmDeleteDialog
+                open={pendingDeleteDoc !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isDeleting) {
+                        setPendingDeleteDoc(null);
+                    }
+                }}
+                description={`Apakah Anda yakin ingin menghapus dokumen "${pendingDeleteDoc?.title ?? ''}"? Tindakan ini tidak dapat dikembalikan dari daftar folder.`}
+                confirmLabel="Ya, Hapus"
+                isProcessing={isDeleting}
+                onConfirm={confirmDeleteDocument}
             />
         </>
     );
