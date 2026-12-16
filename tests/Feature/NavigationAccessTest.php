@@ -44,7 +44,6 @@ class NavigationAccessTest extends TestCase
                     'folders',
                     'users',
                     'tags',
-                    'folder-access',
                     'trash',
                     'audit-logs',
                     'notifications',

@@ -38,7 +38,9 @@ class NavigationMenu
             [
                 'key' => 'folders',
                 'title' => 'Folder',
-                'href' => route('folders.index', absolute: false),
+                'href' => $user->isAdmin()
+                    ? route('admin.folder-access.index', absolute: false)
+                    : route('folders.index', absolute: false),
                 'icon' => 'folder-open',
                 'roles' => ['staff'],
             ],

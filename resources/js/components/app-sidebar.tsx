@@ -41,8 +41,9 @@ function isNavItemActive(
         return true;
     }
 
-    if (item.key === 'folder-access') {
+    if (item.key === 'folders' || item.key === 'folder-access') {
         return (
+            isCurrentUrl('/admin/folder-akses') ||
             isCurrentUrl('/admin/struktur-folder') ||
             isCurrentUrl('/admin/hak-akses')
         );
