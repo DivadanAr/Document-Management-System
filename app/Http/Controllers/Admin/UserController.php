@@ -74,7 +74,7 @@ class UserController extends Controller
                     return [
                         'folderId' => (int) $access->folder_id,
                         'path' => $this->resolveFolderPath((int) $access->folder_id, $folderMap),
-                        'role' => $access->role === 'manajer' ? 'Manajer' : 'Staff',
+                        'role' => $access->role === 'reviewer' ? 'Reviewer' : 'Contributor',
                     ];
                 })
                 ->sortBy('path')

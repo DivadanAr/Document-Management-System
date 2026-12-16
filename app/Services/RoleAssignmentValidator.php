@@ -16,7 +16,7 @@ class RoleAssignmentValidator
     }
 
     /**
-     * Enforce rule (b): only users with users.role = 'manajer' may be assigned as 'manajer'.
+     * Enforce rule (b): only users with users.role = 'manajer' may be assigned as 'reviewer'.
      *
      * @throws ValidationException
      */
@@ -24,25 +24,25 @@ class RoleAssignmentValidator
     {
         if (! $this->canAssign($user, $accessRole)) {
             throw ValidationException::withMessages([
-                'role' => ['Hanya pengguna dengan jabatan Manajer yang boleh ditugaskan sebagai manajer.'],
+                'role' => ['Hanya pengguna dengan jabatan Manajer yang boleh ditugaskan sebagai Reviewer.'],
             ]);
         }
     }
 
     public function hasActiveManagerAccess(User $user): bool
     {
-        $hasFolderManagerAccess = DB::table('folder_access')
+        $hasFolderReviewerAccess = DB::table('folder_access')
             ->where('user_id', $user->id)
-            ->where('role', AccessRole::Manajer->value)
+            ->where('role', AccessRole::Reviewer->value)
             ->exists();
 
-        if ($hasFolderManagerAccess) {
+        if ($hasFolderReviewerAccess) {
             return true;
         }
 
         return DB::table('document_access')
             ->where('user_id', $user->id)
-            ->where('role', AccessRole::Manajer->value)
+            ->where('role', AccessRole::Reviewer->value)
             ->exists();
     }
 
@@ -56,7 +56,7 @@ class RoleAssignmentValidator
     }
 
     /**
-     * Enforce rule (f): reject demoting Manajer to Staff while holding any 'manajer' access.
+     * Enforce rule (f): reject demoting Manajer to Staff while holding any 'reviewer' access.
      *
      * @throws ValidationException
      */
@@ -64,7 +64,7 @@ class RoleAssignmentValidator
     {
         if (! $this->canChangeRole($user, $newRole)) {
             throw ValidationException::withMessages([
-                'role' => ['Cabut akses manajernya dulu'],
+                'role' => ['Cabut akses reviewer-nya terlebih dahulu.'],
             ]);
         }
     }

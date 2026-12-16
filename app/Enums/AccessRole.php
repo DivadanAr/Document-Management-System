@@ -4,6 +4,6 @@ namespace App\Enums;
 
 enum AccessRole: string
 {
-    case Manajer = 'manajer';
-    case Staff = 'staff';
+    case Reviewer = 'reviewer';
+    case Contributor = 'contributor';
 }

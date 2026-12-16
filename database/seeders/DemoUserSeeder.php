@@ -77,12 +77,12 @@ class DemoUserSeeder extends Seeder
         $generalFolderId = $this->findOrCreateRootFolder('Dokumen Umum', $admin->id, $now);
         $financeFolderId = $this->findOrCreateRootFolder('Keuangan', $admin->id, $now);
 
-        $this->assignFolderAccess($generalFolderId, $manajer->id, AccessRole::Manajer, $admin->id, $now);
-        $this->assignFolderAccess($generalFolderId, $staff->id, AccessRole::Staff, $admin->id, $now);
+        $this->assignFolderAccess($generalFolderId, $manajer->id, AccessRole::Reviewer, $admin->id, $now);
+        $this->assignFolderAccess($generalFolderId, $staff->id, AccessRole::Contributor, $admin->id, $now);
 
-        // Aturan (d) dan (e): user ber-role 'manajer' berperan 'manajer' di satu folder dan 'staff' di folder lain
-        $this->assignFolderAccess($generalFolderId, $campuran->id, AccessRole::Staff, $admin->id, $now);
-        $this->assignFolderAccess($financeFolderId, $campuran->id, AccessRole::Manajer, $admin->id, $now);
+        // Aturan (d) dan (e): user ber-role 'manajer' berperan 'contributor' di satu folder dan 'reviewer' di folder lain
+        $this->assignFolderAccess($generalFolderId, $campuran->id, AccessRole::Contributor, $admin->id, $now);
+        $this->assignFolderAccess($financeFolderId, $campuran->id, AccessRole::Reviewer, $admin->id, $now);
     }
 
     private function findOrCreateRootFolder(string $name, int $createdBy, mixed $now): int

@@ -21,14 +21,14 @@ class DashboardTest extends TestCase
 
     public function test_authenticated_users_can_visit_the_dashboard()
     {
-        $user = User::factory()->create();
-        $this->actingAs($user);
+        $manajer = User::factory()->create(['role' => UserRole::Manajer]);
+        $this->actingAs($manajer);
 
         $response = $this->get(route('dashboard'));
         $response->assertOk();
     }
 
-    public function test_non_admin_user_does_not_receive_admin_dashboard_data()
+    public function test_staff_is_redirected_from_dashboard_to_documents()
     {
         $staff = User::factory()->create([
             'role' => UserRole::Staff,
@@ -37,11 +37,7 @@ class DashboardTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('dashboard')
-                ->where('adminDashboard', null)
-            );
+            ->assertRedirect(route('documents.index'));
     }
 
     public function test_admin_user_receives_admin_dashboard_metrics_and_recent_activities()

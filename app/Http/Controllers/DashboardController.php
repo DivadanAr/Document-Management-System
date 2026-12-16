@@ -2,22 +2,36 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Document;
+use App\Models\Folder;
 use App\Models\User;
+use App\Support\AccessControl;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
+        $isAdmin = $user?->isAdmin() ?? false;
+        $isManajer = $user?->isManajer() ?? false;
+
+        if (! $isAdmin && ! $isManajer) {
+            return redirect()->route('documents.index');
+        }
 
         return Inertia::render('dashboard', [
-            'adminDashboard' => $user?->isAdmin()
+            'adminDashboard' => $isAdmin
                 ? $this->buildAdminDashboardData()
+                : null,
+            'managerDashboard' => ! $isAdmin && $isManajer
+                ? $this->buildManagerDashboardData($user)
                 : null,
         ]);
     }
@@ -185,5 +199,157 @@ class DashboardController extends Controller
         return Carbon::parse((string) $timestamp)
             ->locale('id')
             ->translatedFormat('j M Y, H:i');
+    }
+
+    /**
+     * @return array{
+     *     stats: array{
+     *         pendingReviewCount: int,
+     *         approvedCount: int,
+     *         rejectedCount: int,
+     *         stalePendingReviewCount: int,
+     *     },
+     *     attention: array{
+     *         stalePendingReviewCount: int,
+     *         accessibleFoldersCount: int,
+     *         unreadNotificationsCount: int,
+     *     },
+     *     pendingDocuments: list<array{
+     *         id: int,
+     *         title: string,
+     *         version: string,
+     *         submitterName: string,
+     *         folderPath: string,
+     *         submittedAtLabel: string,
+     *         isOverdue: bool,
+     *     }>,
+     * }
+     */
+    private function buildManagerDashboardData(User $user): array
+    {
+        $allFolders = Folder::query()
+            ->get(['id', 'parent_id', 'name'])
+            ->keyBy('id');
+
+        $reviewerFolderIds = AccessControl::reviewerFolderIds($user, $allFolders);
+        $accessibleFolderIds = AccessControl::accessibleFolderIds($user, $allFolders);
+
+        $pendingQuery = Document::query()
+            ->with(['creator:id,name', 'folder:id,parent_id,name'])
+            ->where('status', 'pending_review');
+
+        AccessControl::applyReviewerDocumentFilter($pendingQuery, $user, $reviewerFolderIds);
+
+        $pendingReviewCount = (clone $pendingQuery)->count();
+        $stalePendingReviewCount = (clone $pendingQuery)
+            ->where('updated_at', '<=', now()->subDays(3))
+            ->count();
+
+        $approvedCount = DB::table('document_approvals')
+            ->where('reviewer_id', $user->id)
+            ->where('decision', 'approved')
+            ->count();
+
+        $rejectedCount = DB::table('document_approvals')
+            ->where('reviewer_id', $user->id)
+            ->where('decision', 'rejected')
+            ->count();
+
+        $docs = (clone $pendingQuery)
+            ->orderBy('updated_at')
+            ->orderBy('id')
+            ->limit(6)
+            ->get();
+
+        $docIds = $docs->pluck('id')->all();
+        $versionIds = $docs->pluck('current_version_id')->filter()->unique()->values()->all();
+
+        $versions = $versionIds === []
+            ? collect()
+            : DB::table('document_versions')
+                ->whereIn('id', $versionIds)
+                ->get(['id', 'version_number'])
+                ->keyBy('id');
+
+        $pendingApprovals = $docIds === []
+            ? collect()
+            : DB::table('document_approvals')
+                ->whereIn('document_id', $docIds)
+                ->where('decision', 'pending')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('document_id')
+                ->keyBy('document_id');
+
+        $submitterIds = $pendingApprovals->pluck('submitted_by')->filter()->unique()->values()->all();
+        $submitters = $submitterIds === []
+            ? collect()
+            : User::query()->whereIn('id', $submitterIds)->get(['id', 'name'])->keyBy('id');
+
+        $now = now();
+
+        $pendingDocuments = $docs->map(function (Document $doc) use ($allFolders, $versions, $pendingApprovals, $submitters, $now): array {
+            $version = $doc->current_version_id
+                ? $versions->get($doc->current_version_id)
+                : null;
+
+            $approval = $pendingApprovals->get($doc->id);
+            $submittedAt = $approval?->created_at
+                ? Carbon::parse($approval->created_at)
+                : Carbon::parse($doc->updated_at ?? $doc->created_at);
+
+            $submitterName = $approval && $submitters->has($approval->submitted_by)
+                ? $submitters->get($approval->submitted_by)->name
+                : ($doc->creator?->name ?? 'Pengguna');
+
+            $folderPath = $doc->folder
+                ? $this->resolveFolderPath($doc->folder, $allFolders)
+                : 'Root';
+
+            return [
+                'id' => $doc->id,
+                'title' => $doc->title,
+                'version' => $version ? 'v'.$version->version_number : 'v1.0',
+                'submitterName' => $submitterName,
+                'folderPath' => $folderPath,
+                'submittedAtLabel' => $submittedAt
+                    ->locale('id')
+                    ->translatedFormat('j M, H:i'),
+                'isOverdue' => $submittedAt->diffInDays($now) > 3,
+            ];
+        })->values()->all();
+
+        return [
+            'stats' => [
+                'pendingReviewCount' => $pendingReviewCount,
+                'approvedCount' => $approvedCount,
+                'rejectedCount' => $rejectedCount,
+                'stalePendingReviewCount' => $stalePendingReviewCount,
+            ],
+            'attention' => [
+                'stalePendingReviewCount' => $stalePendingReviewCount,
+                'accessibleFoldersCount' => count($accessibleFolderIds),
+                'unreadNotificationsCount' => $user->unreadNotificationsCount(),
+            ],
+            'pendingDocuments' => $pendingDocuments,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Folder>  $allFolders
+     */
+    private function resolveFolderPath(Folder $folder, Collection $allFolders): string
+    {
+        $trail = [];
+        $current = $folder;
+        $visited = [];
+
+        while ($current !== null && ! in_array($current->id, $visited, true)) {
+            $visited[] = $current->id;
+            array_unshift($trail, $current->name);
+            $current = $current->parent_id ? $allFolders->get($current->parent_id) : null;
+        }
+
+        return implode(' / ', $trail);
     }
 }

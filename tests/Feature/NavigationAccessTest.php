@@ -41,6 +41,7 @@ class NavigationAccessTest extends TestCase
                 ->where('navigation', fn ($items) => collect($items)->pluck('key')->all() === [
                     'dashboard',
                     'documents',
+                    'folders',
                     'users',
                     'tags',
                     'folder-access',
@@ -67,6 +68,7 @@ class NavigationAccessTest extends TestCase
                 ->where('navigation', fn ($items) => collect($items)->pluck('key')->all() === [
                     'dashboard',
                     'documents',
+                    'folders',
                     'review-queue',
                     'notifications',
                 ])
@@ -82,13 +84,17 @@ class NavigationAccessTest extends TestCase
 
         $this->actingAs($staff)
             ->get(route('dashboard'))
+            ->assertRedirect(route('documents.index'));
+
+        $this->actingAs($staff)
+            ->get(route('documents.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('dashboard')
+                ->component('documents/index')
                 ->where('auth.roleLabel', 'Staff')
                 ->where('navigation', fn ($items) => collect($items)->pluck('key')->all() === [
-                    'dashboard',
                     'documents',
+                    'folders',
                     'notifications',
                 ])
             );
@@ -97,6 +103,10 @@ class NavigationAccessTest extends TestCase
     public function test_staff_gets_403_on_admin_and_review_routes(): void
     {
         $staff = User::factory()->create(['role' => UserRole::Staff]);
+
+        $this->actingAs($staff)
+            ->get(route('folders.index'))
+            ->assertOk();
 
         $forbiddenRoutes = [
             route('reviews.index'),
@@ -133,6 +143,10 @@ class NavigationAccessTest extends TestCase
     public function test_manajer_can_access_review_queue_but_gets_403_on_admin_routes(): void
     {
         $manajer = User::factory()->create(['role' => UserRole::Manajer]);
+
+        $this->actingAs($manajer)
+            ->get(route('folders.index'))
+            ->assertOk();
 
         $this->actingAs($manajer)
             ->get(route('reviews.index'))
@@ -183,22 +197,22 @@ class NavigationAccessTest extends TestCase
             [
                 'folder_id' => $folderA,
                 'user_id' => $campuran->id,
-                'role' => AccessRole::Manajer->value,
+                'role' => AccessRole::Reviewer->value,
                 'assigned_by' => $admin->id,
                 'created_at' => now(),
             ],
             [
                 'folder_id' => $folderB,
                 'user_id' => $campuran->id,
-                'role' => AccessRole::Staff->value,
+                'role' => AccessRole::Contributor->value,
                 'assigned_by' => $admin->id,
                 'created_at' => now(),
             ],
         ]);
 
         $this->assertTrue($campuran->isManajer());
-        $this->assertSame(AccessRole::Manajer, $campuran->folderAccessRole($folderA));
-        $this->assertSame(AccessRole::Staff, $campuran->folderAccessRole($folderB));
+        $this->assertSame(AccessRole::Reviewer, $campuran->folderAccessRole($folderA));
+        $this->assertSame(AccessRole::Contributor, $campuran->folderAccessRole($folderB));
     }
 
     public function test_inactive_user_cannot_login_and_deactivated_session_is_logged_out(): void
@@ -213,12 +227,12 @@ class NavigationAccessTest extends TestCase
         $this->assertGuest();
 
         $activeUser = User::factory()->create(['is_active' => true]);
-        $this->actingAs($activeUser)->get(route('dashboard'))->assertOk();
+        $this->actingAs($activeUser)->get(route('documents.index'))->assertOk();
 
         $activeUser->forceFill(['is_active' => false])->save();
 
         $this->actingAs($activeUser)
-            ->get(route('dashboard'))
+            ->get(route('documents.index'))
             ->assertRedirect(route('login'));
 
         $this->assertGuest();
@@ -248,7 +262,7 @@ class NavigationAccessTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('dashboard'))
+            ->get(route('documents.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('unreadNotificationsCount', 1)

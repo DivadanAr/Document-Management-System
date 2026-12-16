@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AccessRole;
 use App\Enums\UserRole;
+use App\Support\AccessControl;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -76,7 +77,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function canBeAssignedAs(AccessRole $role): bool
     {
-        if ($role === AccessRole::Manajer) {
+        if ($role === AccessRole::Reviewer) {
             return $this->isManajer();
         }
 
@@ -164,8 +165,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function pendingReviewCount(): int
     {
-        return DB::table('document_approvals')
-            ->where('decision', 'pending')
-            ->count();
+        $allFolders = Folder::query()->get(['id', 'parent_id'])->keyBy('id');
+        $reviewerFolderIds = AccessControl::reviewerFolderIds($this, $allFolders);
+
+        $query = DB::table('documents')
+            ->whereNull('deleted_at')
+            ->where('status', 'pending_review');
+
+        AccessControl::applyReviewerDocumentFilter($query, $this, $reviewerFolderIds, 'documents');
+
+        return $query->count();
     }
 }

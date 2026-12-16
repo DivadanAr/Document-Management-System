@@ -20,3 +20,28 @@ export type AdminDashboardData = {
     };
     recentActivities: DashboardActivityItem[];
 };
+
+export type ManagerPendingDocumentItem = {
+    id: number;
+    title: string;
+    version: string;
+    submitterName: string;
+    folderPath: string;
+    submittedAtLabel: string;
+    isOverdue: boolean;
+};
+
+export type ManagerDashboardData = {
+    stats: {
+        pendingReviewCount: number;
+        approvedCount: number;
+        rejectedCount: number;
+        stalePendingReviewCount: number;
+    };
+    attention: {
+        stalePendingReviewCount: number;
+        accessibleFoldersCount: number;
+        unreadNotificationsCount: number;
+    };
+    pendingDocuments: ManagerPendingDocumentItem[];
+};

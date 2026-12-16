@@ -2,6 +2,8 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     ChevronRight,
+    Download,
+    FileText,
     Folder as FolderIcon,
     FolderPlus,
     Info,
@@ -9,7 +11,9 @@ import {
     LayoutList,
     MoreHorizontal,
     Pencil,
+    ScanText,
     Search,
+    Send,
     Shield,
     Trash2,
     Upload,
@@ -37,6 +41,7 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import type {
     AssignableUserItem,
+    DocumentItem,
     FolderBreadcrumb,
     FolderItem,
 } from '@/types';
@@ -45,8 +50,41 @@ type FolderAccessPageProps = {
     currentFolder: FolderItem | null;
     breadcrumbs: FolderBreadcrumb[];
     folders: FolderItem[];
+    documents: DocumentItem[];
     assignableUsers: AssignableUserItem[];
 };
+
+function getDocumentStatusBadge(status: DocumentItem['status']): {
+    label: string;
+    className: string;
+} {
+    switch (status) {
+        case 'pending_review':
+            return {
+                label: 'Pending Review',
+                className:
+                    'bg-[#FEF3C7] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-300',
+            };
+        case 'approved':
+            return {
+                label: 'Approved',
+                className:
+                    'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
+            };
+        case 'rejected':
+            return {
+                label: 'Rejected',
+                className:
+                    'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300',
+            };
+        default:
+            return {
+                label: 'Draft',
+                className:
+                    'bg-[#EEF2F0] text-[#606C66] dark:bg-muted dark:text-muted-foreground',
+            };
+    }
+}
 
 function FolderFormModal({
     open,
@@ -203,7 +241,7 @@ function FolderDetailModal({
 }) {
     const accessForm = useForm({
         user_id: '',
-        role: 'staff' as 'staff' | 'manajer',
+        role: 'contributor' as 'contributor' | 'reviewer',
     });
 
     useEffect(() => {
@@ -222,6 +260,10 @@ function FolderDetailModal({
     const availableUsers = assignableUsers.filter(
         (user) => !assignedUserIds.has(user.id),
     );
+    const selectedAssignableUser = availableUsers.find(
+        (user) => String(user.id) === accessForm.data.user_id,
+    );
+    const canAssignReviewer = selectedAssignableUser?.role === 'manajer';
 
     const handleAddAccess = (e: React.FormEvent) => {
         e.preventDefault();
@@ -328,10 +370,17 @@ function FolderDetailModal({
                                             </p>
                                         </div>
                                         <div className="flex shrink-0 items-center gap-2">
-                                            <span className="inline-flex items-center rounded-[6px] bg-[#E4F3EC] px-2 py-0.5 text-[11px] font-semibold text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300">
-                                                {access.role === 'manajer'
-                                                    ? 'Manajer'
-                                                    : 'Staff'}
+                                            <span
+                                                className={cn(
+                                                    'inline-flex items-center rounded-[6px] px-2 py-0.5 text-[11px] font-semibold',
+                                                    access.role === 'reviewer'
+                                                        ? 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300'
+                                                        : 'bg-[#EEF2F0] text-[#49544F] dark:bg-muted dark:text-muted-foreground',
+                                                )}
+                                            >
+                                                {access.role === 'reviewer'
+                                                    ? 'Reviewer'
+                                                    : 'Contributor'}
                                             </span>
                                             <button
                                                 type="button"
@@ -357,53 +406,101 @@ function FolderDetailModal({
                         )}
 
                         {availableUsers.length > 0 && (
-                            <form
-                                onSubmit={handleAddAccess}
-                                className="mt-3 flex items-center gap-2"
-                            >
-                                <select
-                                    value={accessForm.data.user_id}
-                                    onChange={(e) =>
-                                        accessForm.setData('user_id', e.target.value)
-                                    }
-                                    aria-label="Pilih pengguna"
-                                    className="h-9 min-w-0 flex-1 rounded-[8px] border border-input bg-background px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
+                            <div className="mt-3 space-y-1.5">
+                                <form
+                                    onSubmit={handleAddAccess}
+                                    className="flex items-center gap-2"
                                 >
-                                    <option value="">Tambah pengguna...</option>
-                                    {availableUsers.map((user) => (
-                                        <option key={user.id} value={user.id}>
-                                            {user.name}
+                                    <select
+                                        value={accessForm.data.user_id}
+                                        onChange={(e) => {
+                                            const nextUserId = e.target.value;
+                                            const nextUser = availableUsers.find(
+                                                (u) =>
+                                                    String(u.id) === nextUserId,
+                                            );
+                                            accessForm.setData((prev) => ({
+                                                ...prev,
+                                                user_id: nextUserId,
+                                                role:
+                                                    nextUser &&
+                                                    nextUser.role !== 'manajer' &&
+                                                    prev.role === 'reviewer'
+                                                        ? 'contributor'
+                                                        : prev.role,
+                                            }));
+                                        }}
+                                        aria-label="Pilih pengguna"
+                                        className="h-9 min-w-0 flex-1 rounded-[8px] border border-input bg-background px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
+                                    >
+                                        <option value="">
+                                            Tambah pengguna...
                                         </option>
-                                    ))}
-                                </select>
+                                        {availableUsers.map((user) => (
+                                            <option
+                                                key={user.id}
+                                                value={user.id}
+                                            >
+                                                {user.name} (
+                                                {user.role === 'manajer'
+                                                    ? 'Manajer'
+                                                    : 'Staff'}
+                                                )
+                                            </option>
+                                        ))}
+                                    </select>
 
-                                <select
-                                    value={accessForm.data.role}
-                                    onChange={(e) =>
-                                        accessForm.setData(
-                                            'role',
-                                            e.target.value as 'staff' | 'manajer',
-                                        )
-                                    }
-                                    aria-label="Peran akses"
-                                    className="h-9 rounded-[8px] border border-input bg-background px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
-                                >
-                                    <option value="staff">Staff</option>
-                                    <option value="manajer">Manajer</option>
-                                </select>
+                                    <select
+                                        value={accessForm.data.role}
+                                        onChange={(e) =>
+                                            accessForm.setData(
+                                                'role',
+                                                e.target.value as
+                                                    | 'contributor'
+                                                    | 'reviewer',
+                                            )
+                                        }
+                                        aria-label="Peran akses"
+                                        className="h-9 rounded-[8px] border border-input bg-background px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
+                                    >
+                                        <option value="contributor">
+                                            Contributor
+                                        </option>
+                                        <option
+                                            value="reviewer"
+                                            disabled={
+                                                Boolean(
+                                                    selectedAssignableUser,
+                                                ) && !canAssignReviewer
+                                            }
+                                        >
+                                            Reviewer
+                                            {selectedAssignableUser &&
+                                            !canAssignReviewer
+                                                ? ' (Khusus Manajer)'
+                                                : ''}
+                                        </option>
+                                    </select>
 
-                                <button
-                                    type="submit"
-                                    disabled={
-                                        !accessForm.data.user_id ||
-                                        accessForm.processing
-                                    }
-                                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-primary px-3 text-[12px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-                                >
-                                    <UserPlus className="size-3.5" />
-                                    Tambah
-                                </button>
-                            </form>
+                                    <button
+                                        type="submit"
+                                        disabled={
+                                            !accessForm.data.user_id ||
+                                            accessForm.processing
+                                        }
+                                        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-[8px] bg-primary px-3 text-[12px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                                    >
+                                        <UserPlus className="size-3.5" />
+                                        Tambah
+                                    </button>
+                                </form>
+
+                                {accessForm.errors.role && (
+                                    <p className="text-[11.5px] text-destructive">
+                                        {accessForm.errors.role}
+                                    </p>
+                                )}
+                            </div>
                         )}
                     </div>
 
@@ -455,6 +552,7 @@ export default function FolderAccessIndex({
     currentFolder,
     breadcrumbs,
     folders,
+    documents,
     assignableUsers,
 }: FolderAccessPageProps) {
     const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
@@ -483,9 +581,54 @@ export default function FolderAccessIndex({
         );
     }, [folders, searchQuery]);
 
+    const filteredDocuments = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+        if (!query) {
+            return documents;
+        }
+
+        return documents.filter(
+            (doc) =>
+                doc.title.toLowerCase().includes(query) ||
+                doc.documentNumber.toLowerCase().includes(query) ||
+                doc.ownerName.toLowerCase().includes(query) ||
+                doc.tags.some((tag) =>
+                    tag.name.toLowerCase().includes(query),
+                ),
+        );
+    }, [documents, searchQuery]);
+
     const openFolder = (folderId: number) => {
         setSearchQuery('');
         router.visit(`/admin/folder-akses/${folderId}`);
+    };
+
+    const openDocument = (doc: DocumentItem) => {
+        router.visit(`/dokumen/${doc.id}`);
+    };
+
+    const handleSubmitReview = (doc: DocumentItem) => {
+        router.post(
+            `/dokumen/${doc.id}/ajukan-review`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    toast.success(
+                        `"${doc.title}" diajukan untuk review manajer.`,
+                    );
+                },
+            },
+        );
+    };
+
+    const handleDeleteDocument = (doc: DocumentItem) => {
+        router.delete(`/dokumen/${doc.id}`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                toast.success(`"${doc.title}" dipindahkan ke Trash.`);
+            },
+        });
     };
 
     const openCreateModal = (parent: FolderItem | null) => {
@@ -647,7 +790,7 @@ export default function FolderAccessIndex({
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder={
                                 currentFolder
-                                    ? `Cari subfolder di ${currentFolder.name}...`
+                                    ? `Cari folder atau dokumen di ${currentFolder.name}...`
                                     : 'Cari folder...'
                             }
                             className="h-9 rounded-[9px] bg-card pl-9 text-[13px]"
@@ -690,83 +833,78 @@ export default function FolderAccessIndex({
                     </div>
                 </div>
 
-                {/* Folder Content: List or Grid */}
-                {filteredFolders.length > 0 ? (
+                {/* Folder & Document Content: Google Drive-style List or Grid */}
+                {filteredFolders.length > 0 || filteredDocuments.length > 0 ? (
                     viewMode === 'list' ? (
-                        <div className="divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-card">
-                            {filteredFolders.map((folder) => (
-                                <div
-                                    key={folder.id}
-                                    onClick={() => openFolder(folder.id)}
-                                    role="button"
-                                    tabIndex={0}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            openFolder(folder.id);
-                                        }
-                                    }}
-                                    data-test={`folder-row-${folder.id}`}
-                                    className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-sidebar/50 focus-visible:bg-sidebar/50 focus-visible:outline-none sm:px-5"
-                                >
-                                    <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#E4F3EC] text-primary dark:bg-primary/20 dark:text-emerald-300">
-                                            <FolderIcon className="size-4.5" />
-                                        </span>
-
-                                        <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[14px] font-semibold text-foreground">
-                                                {folder.name}
-                                            </p>
-                                            <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
-                                                {folder.subfolderCount} subfolder ·{' '}
-                                                {folder.accesses.length} akses
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className="flex shrink-0 items-center gap-3 sm:gap-4"
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        <span className="hidden text-[13px] text-muted-foreground sm:inline">
-                                            {folder.documentCount} dokumen
-                                        </span>
-
-                                        <FolderActionMenu
-                                            folder={folder}
-                                            onOpenDetail={openDetailModal}
-                                            onAddSubfolder={openCreateModal}
-                                            onRename={openRenameModal}
-                                            onDelete={handleDeleteFolder}
-                                        />
-                                    </div>
+                        <div className="overflow-hidden rounded-[14px] border border-border bg-card">
+                            <div className="hidden items-center gap-4 border-b border-border bg-sidebar/40 px-4 py-2.5 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase sm:flex sm:px-5">
+                                <div className="min-w-0 flex-1">Nama</div>
+                                <div className="hidden w-36 shrink-0 md:block">
+                                    Pemilik
                                 </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                            {filteredFolders.map((folder) => (
-                                <div
-                                    key={folder.id}
-                                    onClick={() => openFolder(folder.id)}
-                                    role="button"
-                                    tabIndex={0}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            openFolder(folder.id);
-                                        }
-                                    }}
-                                    data-test={`folder-card-${folder.id}`}
-                                    className="group flex cursor-pointer flex-col justify-between rounded-[14px] border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-sidebar/40 focus-visible:border-primary focus-visible:outline-none"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-[#E4F3EC] text-primary dark:bg-primary/20 dark:text-emerald-300">
-                                            <FolderIcon className="size-5" />
-                                        </span>
+                                <div className="w-32 shrink-0">Info</div>
+                                <div className="hidden w-28 shrink-0 lg:block">
+                                    Status
+                                </div>
+                                <div className="w-8 shrink-0" />
+                            </div>
 
-                                        <div onClick={(e) => e.stopPropagation()}>
+                            <div className="divide-y divide-border">
+                                {filteredFolders.map((folder) => (
+                                    <div
+                                        key={`folder-${folder.id}`}
+                                        onClick={() => openFolder(folder.id)}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (
+                                                e.key === 'Enter' ||
+                                                e.key === ' '
+                                            ) {
+                                                e.preventDefault();
+                                                openFolder(folder.id);
+                                            }
+                                        }}
+                                        data-test={`folder-row-${folder.id}`}
+                                        className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-sidebar/50 focus-visible:bg-sidebar/50 focus-visible:outline-none sm:px-5"
+                                    >
+                                        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                                            <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-[#E4F3EC] text-primary dark:bg-primary/20 dark:text-emerald-300">
+                                                <FolderIcon className="size-4.5" />
+                                            </span>
+
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-[13.5px] font-semibold text-foreground">
+                                                    {folder.name}
+                                                </p>
+                                                <p className="mt-0.5 truncate text-[12px] text-muted-foreground sm:hidden">
+                                                    {folder.subfolderCount}{' '}
+                                                    subfolder ·{' '}
+                                                    {folder.documentCount}{' '}
+                                                    dokumen
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="hidden w-36 shrink-0 truncate text-[12.5px] text-muted-foreground md:block">
+                                            {folder.creatorName}
+                                        </div>
+
+                                        <div className="hidden w-32 shrink-0 truncate text-[12.5px] text-muted-foreground sm:block">
+                                            {folder.documentCount} dok ·{' '}
+                                            {folder.subfolderCount} sub
+                                        </div>
+
+                                        <div className="hidden w-28 shrink-0 lg:block">
+                                            <span className="inline-flex items-center rounded-[6px] bg-sidebar px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                                {folder.accesses.length} akses
+                                            </span>
+                                        </div>
+
+                                        <div
+                                            className="flex w-8 shrink-0 justify-end"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
                                             <FolderActionMenu
                                                 folder={folder}
                                                 onOpenDetail={openDetailModal}
@@ -776,27 +914,310 @@ export default function FolderAccessIndex({
                                             />
                                         </div>
                                     </div>
+                                ))}
 
-                                    <div className="mt-4">
-                                        <p className="truncate text-[14.5px] font-semibold text-foreground">
-                                            {folder.name}
-                                        </p>
-                                        <p className="mt-1 truncate text-[12px] text-muted-foreground">
-                                            {folder.documentCount} dokumen ·{' '}
-                                            {folder.subfolderCount} subfolder
-                                        </p>
+                                {filteredDocuments.map((doc) => {
+                                    const badge = getDocumentStatusBadge(
+                                        doc.status,
+                                    );
+
+                                    return (
+                                        <div
+                                            key={`doc-${doc.id}`}
+                                            onClick={() => openDocument(doc)}
+                                            role="button"
+                                            tabIndex={0}
+                                            onKeyDown={(e) => {
+                                                if (
+                                                    e.key === 'Enter' ||
+                                                    e.key === ' '
+                                                ) {
+                                                    e.preventDefault();
+                                                    openDocument(doc);
+                                                }
+                                            }}
+                                            data-test={`folder-doc-row-${doc.id}`}
+                                            className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-sidebar/50 focus-visible:bg-sidebar/50 focus-visible:outline-none sm:px-5"
+                                        >
+                                            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                                                <span
+                                                    className={cn(
+                                                        'flex size-9 shrink-0 items-center justify-center rounded-[9px]',
+                                                        doc.status === 'rejected'
+                                                            ? 'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300'
+                                                            : 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
+                                                    )}
+                                                >
+                                                    <FileText className="size-4.5" />
+                                                </span>
+
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <p className="truncate text-[13.5px] font-semibold text-foreground">
+                                                            {doc.title}
+                                                        </p>
+                                                        <span className="text-[12px] text-muted-foreground">
+                                                            {doc.version}
+                                                        </span>
+                                                        {doc.hasOcr && (
+                                                            <span className="inline-flex items-center gap-0.5 rounded-[5px] bg-[#E4F3EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#1A7A58] dark:bg-primary/20 dark:text-emerald-300">
+                                                                <ScanText className="size-2.5" />
+                                                                OCR
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                                                        {doc.documentNumber}
+                                                        {doc.tags.length > 0 &&
+                                                            ` · ${doc.tags.map((t) => `#${t.name}`).join(' ')}`}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="hidden w-36 shrink-0 truncate text-[12.5px] text-muted-foreground md:block">
+                                                {doc.ownerName}
+                                            </div>
+
+                                            <div className="hidden w-32 shrink-0 truncate text-[12.5px] text-muted-foreground sm:block">
+                                                {doc.dateLabel}
+                                            </div>
+
+                                            <div className="hidden w-28 shrink-0 lg:block">
+                                                <span
+                                                    className={cn(
+                                                        'inline-flex items-center justify-center rounded-[6px] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+                                                        badge.className,
+                                                    )}
+                                                >
+                                                    {badge.label}
+                                                </span>
+                                            </div>
+
+                                            <div
+                                                className="flex w-8 shrink-0 justify-end"
+                                                onClick={(e) =>
+                                                    e.stopPropagation()
+                                                }
+                                            >
+                                                <DocumentActionMenu
+                                                    doc={doc}
+                                                    onOpenDetail={openDocument}
+                                                    onSubmitReview={
+                                                        handleSubmitReview
+                                                    }
+                                                    onDelete={
+                                                        handleDeleteDocument
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="space-y-6">
+                            {filteredFolders.length > 0 && (
+                                <section className="space-y-2.5">
+                                    <h2 className="text-[12.5px] font-semibold text-muted-foreground">
+                                        Folder ({filteredFolders.length})
+                                    </h2>
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                                        {filteredFolders.map((folder) => (
+                                            <div
+                                                key={`folder-grid-${folder.id}`}
+                                                onClick={() =>
+                                                    openFolder(folder.id)
+                                                }
+                                                role="button"
+                                                tabIndex={0}
+                                                onKeyDown={(e) => {
+                                                    if (
+                                                        e.key === 'Enter' ||
+                                                        e.key === ' '
+                                                    ) {
+                                                        e.preventDefault();
+                                                        openFolder(folder.id);
+                                                    }
+                                                }}
+                                                data-test={`folder-card-${folder.id}`}
+                                                className="group flex cursor-pointer items-center justify-between gap-3 rounded-[13px] border border-border bg-card px-3.5 py-3 transition-colors hover:border-primary/40 hover:bg-sidebar/40 focus-visible:border-primary focus-visible:outline-none"
+                                            >
+                                                <div className="flex min-w-0 flex-1 items-center gap-3">
+                                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-[#E4F3EC] text-primary dark:bg-primary/20 dark:text-emerald-300">
+                                                        <FolderIcon className="size-4.5" />
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-[13.5px] font-semibold text-foreground">
+                                                            {folder.name}
+                                                        </p>
+                                                        <p className="truncate text-[11.5px] text-muted-foreground">
+                                                            {
+                                                                folder.documentCount
+                                                            }{' '}
+                                                            dok ·{' '}
+                                                            {
+                                                                folder.subfolderCount
+                                                            }{' '}
+                                                            sub
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div
+                                                    onClick={(e) =>
+                                                        e.stopPropagation()
+                                                    }
+                                                >
+                                                    <FolderActionMenu
+                                                        folder={folder}
+                                                        onOpenDetail={
+                                                            openDetailModal
+                                                        }
+                                                        onAddSubfolder={
+                                                            openCreateModal
+                                                        }
+                                                        onRename={
+                                                            openRenameModal
+                                                        }
+                                                        onDelete={
+                                                            handleDeleteFolder
+                                                        }
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-                                </div>
-                            ))}
+                                </section>
+                            )}
+
+                            {filteredDocuments.length > 0 && (
+                                <section className="space-y-2.5">
+                                    <h2 className="text-[12.5px] font-semibold text-muted-foreground">
+                                        Dokumen ({filteredDocuments.length})
+                                    </h2>
+                                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                                        {filteredDocuments.map((doc) => {
+                                            const badge =
+                                                getDocumentStatusBadge(
+                                                    doc.status,
+                                                );
+
+                                            return (
+                                                <div
+                                                    key={`doc-grid-${doc.id}`}
+                                                    onClick={() =>
+                                                        openDocument(doc)
+                                                    }
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    onKeyDown={(e) => {
+                                                        if (
+                                                            e.key === 'Enter' ||
+                                                            e.key === ' '
+                                                        ) {
+                                                            e.preventDefault();
+                                                            openDocument(doc);
+                                                        }
+                                                    }}
+                                                    data-test={`folder-doc-card-${doc.id}`}
+                                                    className="group flex cursor-pointer flex-col justify-between rounded-[14px] border border-border bg-card p-3.5 transition-colors hover:border-primary/40 hover:bg-sidebar/40 focus-visible:border-primary focus-visible:outline-none"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                                                            <span
+                                                                className={cn(
+                                                                    'flex size-7 shrink-0 items-center justify-center rounded-[7px]',
+                                                                    doc.status ===
+                                                                        'rejected'
+                                                                        ? 'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300'
+                                                                        : 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
+                                                                )}
+                                                            >
+                                                                <FileText className="size-3.5" />
+                                                            </span>
+                                                            <p className="truncate text-[13.5px] font-semibold text-foreground">
+                                                                {doc.title}
+                                                            </p>
+                                                        </div>
+
+                                                        <div
+                                                            onClick={(e) =>
+                                                                e.stopPropagation()
+                                                            }
+                                                        >
+                                                            <DocumentActionMenu
+                                                                doc={doc}
+                                                                onOpenDetail={
+                                                                    openDocument
+                                                                }
+                                                                onSubmitReview={
+                                                                    handleSubmitReview
+                                                                }
+                                                                onDelete={
+                                                                    handleDeleteDocument
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="relative mt-3 flex h-28 flex-col items-center justify-center rounded-[10px] border border-border/70 bg-sidebar/50 px-3">
+                                                        <span
+                                                            className={cn(
+                                                                'flex size-11 items-center justify-center rounded-[12px]',
+                                                                doc.status ===
+                                                                    'rejected'
+                                                                    ? 'bg-[#FDE8E8] text-[#C83232] dark:bg-red-950/50 dark:text-red-300'
+                                                                    : 'bg-[#E4F3EC] text-[#1A7A58] dark:bg-emerald-950/50 dark:text-emerald-300',
+                                                            )}
+                                                        >
+                                                            <FileText className="size-5.5" />
+                                                        </span>
+                                                        <span className="mt-2 text-[11.5px] font-medium text-muted-foreground">
+                                                            {doc.documentNumber}
+                                                        </span>
+
+                                                        <span
+                                                            className={cn(
+                                                                'absolute top-2 right-2 inline-flex items-center rounded-[5px] px-1.5 py-0.5 text-[10px] font-semibold',
+                                                                badge.className,
+                                                            )}
+                                                        >
+                                                            {badge.label}
+                                                        </span>
+
+                                                        {doc.hasOcr && (
+                                                            <span className="absolute top-2 left-2 inline-flex items-center gap-0.5 rounded-[5px] bg-[#E4F3EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#1A7A58] dark:bg-primary/20 dark:text-emerald-300">
+                                                                <ScanText className="size-2.5" />
+                                                                OCR
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="mt-3 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+                                                        <span className="truncate">
+                                                            {doc.ownerName}
+                                                        </span>
+                                                        <span className="shrink-0">
+                                                            {doc.version} ·{' '}
+                                                            {doc.dateLabel}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
+                            )}
                         </div>
                     )
                 ) : (
                     <div className="rounded-[14px] border border-border bg-card px-5 py-12 text-center">
                         <p className="text-sm text-muted-foreground">
                             {searchQuery.trim()
-                                ? 'Tidak ada folder yang sesuai dengan pencarian.'
+                                ? 'Tidak ada folder atau dokumen yang sesuai dengan pencarian.'
                                 : currentFolder
-                                  ? `Folder "${currentFolder.name}" belum memiliki subfolder.`
+                                  ? `Folder "${currentFolder.name}" masih kosong.`
                                   : 'Belum ada folder yang dibuat.'}
                         </p>
                     </div>
@@ -887,6 +1308,74 @@ function FolderActionMenu({
                 >
                     <Trash2 className="size-3.5" />
                     Hapus folder
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+function DocumentActionMenu({
+    doc,
+    onOpenDetail,
+    onSubmitReview,
+    onDelete,
+}: {
+    doc: DocumentItem;
+    onOpenDetail: (doc: DocumentItem) => void;
+    onSubmitReview: (doc: DocumentItem) => void;
+    onDelete: (doc: DocumentItem) => void;
+}) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={`Aksi untuk ${doc.title}`}
+                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-[7px] text-muted-foreground transition-colors hover:bg-sidebar hover:text-foreground"
+                >
+                    <MoreHorizontal className="size-4" />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44 rounded-[10px]">
+                <DropdownMenuItem
+                    onClick={() => onOpenDetail(doc)}
+                    className="cursor-pointer gap-2 text-[13px]"
+                >
+                    <Info className="size-3.5" />
+                    Lihat detail
+                </DropdownMenuItem>
+
+                {doc.hasFile && (
+                    <DropdownMenuItem
+                        asChild
+                        className="cursor-pointer gap-2 text-[13px]"
+                    >
+                        <a href={`/dokumen/${doc.id}/unduh`}>
+                            <Download className="size-3.5" />
+                            Unduh file
+                        </a>
+                    </DropdownMenuItem>
+                )}
+
+                {(doc.status === 'draft' || doc.status === 'rejected') && (
+                    <DropdownMenuItem
+                        onClick={() => onSubmitReview(doc)}
+                        className="cursor-pointer gap-2 text-[13px]"
+                    >
+                        <Send className="size-3.5" />
+                        Ajukan review
+                    </DropdownMenuItem>
+                )}
+
+                <DropdownMenuSeparator />
+
+                <DropdownMenuItem
+                    onClick={() => onDelete(doc)}
+                    variant="destructive"
+                    className="cursor-pointer gap-2 text-[13px]"
+                >
+                    <Trash2 className="size-3.5" />
+                    Hapus ke Trash
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>

@@ -145,9 +145,9 @@ export default function DocumentCreate({
         <>
             <Head title={`Upload Dokumen - ${folder.name}`} />
 
-            <div className="space-y-5">
+            <div className="space-y-5 lg:flex lg:h-[calc(100dvh-9rem)] lg:flex-col lg:space-y-4 lg:overflow-hidden">
                 {/* Header */}
-                <div>
+                <div className="shrink-0">
                     <div className="flex flex-wrap items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
                         <Link
                             href={`/dokumen?folder=${folder.id}`}
@@ -177,9 +177,9 @@ export default function DocumentCreate({
                 </div>
 
                 {/* 2-Column Layout */}
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+                <div className="flex flex-col gap-5 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch">
                     {/* Left Form & Preview Column */}
-                    <div className="min-w-0 flex-1 space-y-5">
+                    <div className="min-w-0 flex-1 space-y-5 lg:h-full lg:overflow-y-auto lg:pr-2">
                         <div className="space-y-5 rounded-[14px] border border-border bg-card p-5 sm:p-6">
                             {/* Folder tujuan (Read-only Info Card) */}
                             <div>
@@ -487,7 +487,7 @@ export default function DocumentCreate({
                     </div>
 
                     {/* Right Info & Actions Column matching design */}
-                    <div className="w-full shrink-0 space-y-4 lg:w-[300px]">
+                    <div className="w-full shrink-0 space-y-4 lg:h-full lg:w-[300px] lg:overflow-y-auto lg:pr-1">
                         {/* Informasi Card (design parity) */}
                         <div className="rounded-[14px] border border-border bg-card p-5">
                             <h2 className="text-[15px] font-bold text-foreground">

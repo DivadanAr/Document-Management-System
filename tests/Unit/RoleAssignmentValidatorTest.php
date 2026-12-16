@@ -24,30 +24,30 @@ class RoleAssignmentValidatorTest extends TestCase
         $this->validator = new RoleAssignmentValidator;
     }
 
-    public function test_staff_cannot_be_assigned_as_manajer_in_folder_or_document_access(): void
+    public function test_staff_cannot_be_assigned_as_reviewer_in_folder_or_document_access(): void
     {
         $staff = User::factory()->create(['role' => UserRole::Staff]);
 
-        $this->assertFalse($staff->canBeAssignedAs(AccessRole::Manajer));
-        $this->assertTrue($staff->canBeAssignedAs(AccessRole::Staff));
-        $this->assertFalse($this->validator->canAssign($staff, AccessRole::Manajer));
-        $this->assertTrue($this->validator->canAssign($staff, AccessRole::Staff));
+        $this->assertFalse($staff->canBeAssignedAs(AccessRole::Reviewer));
+        $this->assertTrue($staff->canBeAssignedAs(AccessRole::Contributor));
+        $this->assertFalse($this->validator->canAssign($staff, AccessRole::Reviewer));
+        $this->assertTrue($this->validator->canAssign($staff, AccessRole::Contributor));
 
-        $this->validator->validateAssignment($staff, AccessRole::Staff);
+        $this->validator->validateAssignment($staff, AccessRole::Contributor);
 
         $this->expectException(ValidationException::class);
-        $this->validator->validateAssignment($staff, AccessRole::Manajer);
+        $this->validator->validateAssignment($staff, AccessRole::Reviewer);
     }
 
-    public function test_manajer_can_be_assigned_as_manajer_or_staff(): void
+    public function test_manajer_can_be_assigned_as_reviewer_or_contributor(): void
     {
         $manajer = User::factory()->create(['role' => UserRole::Manajer]);
 
-        $this->assertTrue($manajer->canBeAssignedAs(AccessRole::Manajer));
-        $this->assertTrue($manajer->canBeAssignedAs(AccessRole::Staff));
+        $this->assertTrue($manajer->canBeAssignedAs(AccessRole::Reviewer));
+        $this->assertTrue($manajer->canBeAssignedAs(AccessRole::Contributor));
 
-        $this->validator->validateAssignment($manajer, AccessRole::Manajer);
-        $this->validator->validateAssignment($manajer, AccessRole::Staff);
+        $this->validator->validateAssignment($manajer, AccessRole::Reviewer);
+        $this->validator->validateAssignment($manajer, AccessRole::Contributor);
         $this->addToAssertionCount(1);
     }
 
@@ -67,7 +67,7 @@ class RoleAssignmentValidatorTest extends TestCase
         DB::table('folder_access')->insert([
             'folder_id' => $folderId,
             'user_id' => $manajer->id,
-            'role' => AccessRole::Manajer->value,
+            'role' => AccessRole::Reviewer->value,
             'assigned_by' => $admin->id,
             'created_at' => now(),
         ]);
@@ -79,7 +79,7 @@ class RoleAssignmentValidatorTest extends TestCase
             $this->fail('Expected ValidationException was not thrown.');
         } catch (ValidationException $exception) {
             $this->assertSame(
-                ['Cabut akses manajernya dulu'],
+                ['Cabut akses reviewer-nya terlebih dahulu.'],
                 $exception->errors()['role'],
             );
         }
@@ -112,7 +112,7 @@ class RoleAssignmentValidatorTest extends TestCase
         DB::table('document_access')->insert([
             'document_id' => $documentId,
             'user_id' => $manajer->id,
-            'role' => AccessRole::Manajer->value,
+            'role' => AccessRole::Reviewer->value,
             'assigned_by' => $admin->id,
             'created_at' => now(),
         ]);
@@ -124,7 +124,7 @@ class RoleAssignmentValidatorTest extends TestCase
             $this->fail('Expected ValidationException was not thrown.');
         } catch (ValidationException $exception) {
             $this->assertSame(
-                ['Cabut akses manajernya dulu'],
+                ['Cabut akses reviewer-nya terlebih dahulu.'],
                 $exception->errors()['role'],
             );
         }
@@ -146,7 +146,7 @@ class RoleAssignmentValidatorTest extends TestCase
         DB::table('folder_access')->insert([
             'folder_id' => $folderId,
             'user_id' => $manajer->id,
-            'role' => AccessRole::Staff->value,
+            'role' => AccessRole::Contributor->value,
             'assigned_by' => $admin->id,
             'created_at' => now(),
         ]);

@@ -3,7 +3,7 @@ export type FolderAccessItem = {
     userId: number;
     userName: string;
     userEmail: string;
-    role: 'staff' | 'manajer';
+    role: 'contributor' | 'reviewer';
 };
 
 export type FolderBreadcrumb = {

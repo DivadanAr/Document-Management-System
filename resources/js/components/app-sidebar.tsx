@@ -4,6 +4,7 @@ import {
     AlignLeft,
     Bell,
     Folder,
+    FolderOpen,
     LayoutGrid,
     LogOut,
     Shield,
@@ -22,6 +23,7 @@ import type { SidebarNavItem } from '@/types';
 const iconMap: Record<string, LucideIcon> = {
     'layout-grid': LayoutGrid,
     folder: Folder,
+    'folder-open': FolderOpen,
     'square-check': SquareCheck,
     users: Users,
     tag: Tag,
@@ -76,7 +78,11 @@ export function AppSidebar({
         >
             <div className="mb-7 flex items-center gap-3 px-1">
                 <Link
-                    href={dashboard()}
+                    href={
+                        navigation.some((item) => item.key === 'dashboard')
+                            ? dashboard()
+                            : '/dokumen'
+                    }
                     onClick={onNavigate}
                     className="flex items-center gap-3"
                 >

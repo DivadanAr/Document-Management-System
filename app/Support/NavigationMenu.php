@@ -26,13 +26,20 @@ class NavigationMenu
                 'title' => 'Dashboard',
                 'href' => route('dashboard', absolute: false),
                 'icon' => 'layout-grid',
-                'roles' => ['staff'],
+                'roles' => ['admin', 'manajer'],
             ],
             [
                 'key' => 'documents',
                 'title' => 'Dokumen',
                 'href' => route('documents.index', absolute: false),
                 'icon' => 'folder',
+                'roles' => ['staff'],
+            ],
+            [
+                'key' => 'folders',
+                'title' => 'Folder',
+                'href' => route('folders.index', absolute: false),
+                'icon' => 'folder-open',
                 'roles' => ['staff'],
             ],
             [
@@ -57,13 +64,13 @@ class NavigationMenu
                 'icon' => 'tag',
                 'roles' => ['admin'],
             ],
-            [
-                'key' => 'folder-access',
-                'title' => 'Folder & Akses',
-                'href' => route('admin.folder-access.index', absolute: false),
-                'icon' => 'shield',
-                'roles' => ['admin'],
-            ],
+            // [
+            //     'key' => 'folder-access',
+            //     'title' => 'Folder & Akses',
+            //     'href' => route('admin.folder-access.index', absolute: false),
+            //     'icon' => 'shield',
+            //     'roles' => ['admin'],
+            // ],
             [
                 'key' => 'trash',
                 'title' => 'Trash',

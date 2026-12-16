@@ -1,12 +1,17 @@
 import { Head, usePage } from '@inertiajs/react';
 import { AdminDashboard } from '@/components/admin-dashboard';
-import type { AdminDashboardData } from '@/types';
+import { ManagerDashboard } from '@/components/manager-dashboard';
+import type { AdminDashboardData, ManagerDashboardData } from '@/types';
 
 type DashboardPageProps = {
     adminDashboard: AdminDashboardData | null;
+    managerDashboard: ManagerDashboardData | null;
 };
 
-export default function Dashboard({ adminDashboard }: DashboardPageProps) {
+export default function Dashboard({
+    adminDashboard,
+    managerDashboard,
+}: DashboardPageProps) {
     const { auth } = usePage().props;
 
     return (
@@ -16,6 +21,11 @@ export default function Dashboard({ adminDashboard }: DashboardPageProps) {
                 <AdminDashboard
                     userName={auth.user.name}
                     data={adminDashboard}
+                />
+            ) : managerDashboard ? (
+                <ManagerDashboard
+                    userName={auth.user.name}
+                    data={managerDashboard}
                 />
             ) : (
                 <div className="rounded-[10px] border border-border bg-card p-6 sm:p-8">

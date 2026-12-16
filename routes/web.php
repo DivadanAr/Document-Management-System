@@ -7,7 +7,9 @@ use App\Http\Controllers\Admin\TrashController as AdminTrashController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FolderController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -16,9 +18,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('dokumen', [DocumentController::class, 'index'])->name('documents.index');
+    Route::get('folder/{folder?}', [FolderController::class, 'index'])->name('folders.index');
     Route::get('dokumen/upload', [DocumentController::class, 'create'])->name('documents.create');
     Route::post('dokumen', [DocumentController::class, 'store'])->name('documents.store');
     Route::get('dokumen/{document}', [DocumentController::class, 'show'])->name('documents.show');
+    Route::get('dokumen/{document}/revisi', [DocumentController::class, 'createRevision'])->name('documents.revision.create');
+    Route::post('dokumen/{document}/revisi', [DocumentController::class, 'storeRevision'])->name('documents.revision.store');
     Route::get('dokumen/{document}/pratinjau', [DocumentController::class, 'preview'])->name('documents.preview');
     Route::patch('dokumen/{document}/ocr', [DocumentController::class, 'updateOcr'])->name('documents.ocr.update');
     Route::post('dokumen/{document}/ajukan-review', [DocumentController::class, 'submitReview'])->name('documents.submit-review');
@@ -30,9 +35,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('notifikasi/baca-semua', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
     Route::middleware(['role:manajer'])->group(function () {
-        Route::inertia('antrian-review', 'placeholder', [
-            'title' => 'Antrian Review',
-        ])->name('reviews.index');
+        Route::post('folder', [FolderController::class, 'store'])->name('folders.store');
+        Route::get('antrian-review', [ReviewController::class, 'index'])->name('reviews.index');
+        Route::get('antrian-review/{document}', [ReviewController::class, 'show'])->name('reviews.show');
+        Route::post('antrian-review/{document}/keputusan', [ReviewController::class, 'decide'])->name('reviews.decide');
     });
 
     Route::middleware(['role:admin'])->prefix('admin')->name('admin.')->group(function () {

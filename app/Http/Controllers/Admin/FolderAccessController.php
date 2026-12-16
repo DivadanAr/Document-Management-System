@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\AccessRole;
 use App\Http\Controllers\Controller;
+use App\Models\Document;
 use App\Models\Folder;
 use App\Models\FolderAccess;
 use App\Models\User;
+use App\Services\RoleAssignmentValidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -60,6 +63,7 @@ class FolderAccessController extends Controller
 
         $currentFolder = null;
         $breadcrumbs = [];
+        $mappedDocuments = [];
 
         if ($folder !== null) {
             $loadedFolder = $allFolders->get($folder->id) ?? $folder->load('creator:id,name');
@@ -71,6 +75,7 @@ class FolderAccessController extends Controller
                 $accessRows->get($loadedFolder->id) ?? collect(),
             );
             $breadcrumbs = $this->buildBreadcrumbs($loadedFolder, $allFolders);
+            $mappedDocuments = $this->loadFolderDocuments($loadedFolder);
         }
 
         $assignableUsers = User::query()
@@ -90,6 +95,7 @@ class FolderAccessController extends Controller
             'currentFolder' => $currentFolder,
             'breadcrumbs' => $breadcrumbs,
             'folders' => $mappedFolders,
+            'documents' => $mappedDocuments,
             'assignableUsers' => $assignableUsers,
         ]);
     }
@@ -173,16 +179,20 @@ class FolderAccessController extends Controller
         return redirect()->route('admin.folder-access.index');
     }
 
-    public function storeAccess(Request $request, Folder $folder): RedirectResponse
+    public function storeAccess(Request $request, Folder $folder, RoleAssignmentValidator $validator): RedirectResponse
     {
         $validated = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'role' => ['required', 'string', Rule::in(['staff', 'manajer'])],
+            'role' => ['required', 'string', Rule::in(['reviewer', 'contributor'])],
         ], [
             'user_id.required' => 'Pilih pengguna terlebih dahulu.',
             'user_id.exists' => 'Pengguna tidak ditemukan.',
             'role.in' => 'Peran akses tidak valid.',
         ]);
+
+        /** @var User $targetUser */
+        $targetUser = User::query()->findOrFail($validated['user_id']);
+        $validator->validateAssignment($targetUser, AccessRole::from($validated['role']));
 
         FolderAccess::query()->updateOrCreate(
             [
@@ -196,16 +206,43 @@ class FolderAccessController extends Controller
             ],
         );
 
+        if ((int) $targetUser->id !== (int) $request->user()->id) {
+            $roleLabel = $validated['role'] === 'reviewer' ? 'Reviewer' : 'Contributor';
+
+            DB::table('notifications')->insert([
+                'user_id' => $targetUser->id,
+                'type' => 'folder_access_assigned',
+                'title' => 'Akses Folder Diberikan',
+                'message' => "{$request->user()->name} memberikan Anda akses sebagai {$roleLabel} pada folder \"{$folder->name}\".",
+                'document_id' => null,
+                'is_read' => false,
+                'created_at' => now(),
+            ]);
+        }
+
         return back();
     }
 
-    public function destroyAccess(Folder $folder, FolderAccess $access): RedirectResponse
+    public function destroyAccess(Request $request, Folder $folder, FolderAccess $access): RedirectResponse
     {
         if ($access->folder_id !== $folder->id) {
             abort(404);
         }
 
+        $targetUserId = (int) $access->user_id;
         $access->delete();
+
+        if ($targetUserId !== (int) $request->user()->id) {
+            DB::table('notifications')->insert([
+                'user_id' => $targetUserId,
+                'type' => 'folder_access_revoked',
+                'title' => 'Akses Folder Dicabut',
+                'message' => "{$request->user()->name} mencabut akses Anda pada folder \"{$folder->name}\".",
+                'document_id' => null,
+                'is_read' => false,
+                'created_at' => now(),
+            ]);
+        }
 
         return back();
     }
@@ -282,5 +319,70 @@ class FolderAccessController extends Controller
         }
 
         return $trail;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function loadFolderDocuments(Folder $folder): array
+    {
+        $docs = Document::query()
+            ->with(['creator:id,name'])
+            ->where('folder_id', $folder->id)
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get();
+
+        if ($docs->isEmpty()) {
+            return [];
+        }
+
+        $docIds = $docs->pluck('id')->all();
+        $versionIds = $docs->pluck('current_version_id')->filter()->unique()->values()->all();
+
+        $versions = $versionIds === []
+            ? collect()
+            : DB::table('document_versions')
+                ->whereIn('id', $versionIds)
+                ->get(['id', 'version_number', 'file_name', 'file_path', 'ocr_status'])
+                ->keyBy('id');
+
+        $docTags = DB::table('document_tags')
+            ->join('tags', 'document_tags.tag_id', '=', 'tags.id')
+            ->whereIn('document_tags.document_id', $docIds)
+            ->select('document_tags.document_id', 'tags.id', 'tags.name', 'tags.color_hex')
+            ->orderBy('tags.name')
+            ->get()
+            ->groupBy('document_id');
+
+        return $docs->map(function (Document $doc) use ($folder, $versions, $docTags): array {
+            $version = $doc->current_version_id
+                ? $versions->get($doc->current_version_id)
+                : null;
+
+            $tags = ($docTags->get($doc->id) ?? collect())->map(fn (object $tag): array => [
+                'id' => (int) $tag->id,
+                'name' => (string) $tag->name,
+                'colorHex' => strtoupper((string) $tag->color_hex),
+            ])->values()->all();
+
+            return [
+                'id' => $doc->id,
+                'documentNumber' => $doc->document_number,
+                'title' => $doc->title,
+                'description' => $doc->description,
+                'status' => $doc->status,
+                'version' => $version ? 'v'.$version->version_number : 'v1.0',
+                'hasFile' => $version !== null && ! empty($version->file_path),
+                'hasOcr' => $version !== null && ($version->ocr_status ?? 'none') === 'completed',
+                'folderId' => $doc->folder_id,
+                'folderName' => $folder->name,
+                'ownerName' => $doc->creator?->name ?? 'Pengguna',
+                'dateLabel' => Carbon::parse($doc->updated_at ?? $doc->created_at)
+                    ->locale('id')
+                    ->translatedFormat('j M Y'),
+                'tags' => $tags,
+            ];
+        })->values()->all();
     }
 }

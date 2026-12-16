@@ -1,15 +1,26 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    AlertCircle,
+    Check,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Download,
     FileText,
+    History,
     Send,
     Trash2,
+    Upload,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { DocumentPreviewCard } from '@/components/document-preview-card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { OcrLanguageOption } from '@/lib/document-ocr';
 import { cn } from '@/lib/utils';
 import type { DocumentDetail } from '@/types';
@@ -60,18 +71,64 @@ function normalizeLanguage(lang: string | null | undefined): OcrLanguageOption {
 
 export default function DocumentShow({ document }: DocumentShowPageProps) {
     const badge = getStatusBadge(document.status);
-    const savedOcrText = document.file?.ocrText ?? '';
+    const currentVersionId =
+        document.file?.versionId ?? document.versions[0]?.id ?? null;
+    const [selectedVersionId, setSelectedVersionId] = useState<number | null>(
+        currentVersionId,
+    );
+
+    useEffect(() => {
+        setSelectedVersionId(currentVersionId);
+    }, [currentVersionId]);
+
+    const activeVersion =
+        document.versions.find((v) => v.id === selectedVersionId) ?? null;
+
+    const activeFile = activeVersion
+        ? {
+              versionId: activeVersion.id,
+              name: activeVersion.fileName,
+              size: activeVersion.fileSize,
+              mimeType: activeVersion.mimeType,
+              pageCount: activeVersion.pageCount,
+              exists: activeVersion.exists,
+              previewUrl: activeVersion.previewUrl,
+              downloadUrl: activeVersion.downloadUrl,
+              ocrText: activeVersion.ocrText,
+              ocrStatus: activeVersion.ocrStatus,
+              ocrLanguage: activeVersion.ocrLanguage,
+          }
+        : document.file;
+
+    const isViewingCurrent =
+        activeVersion === null ||
+        activeVersion.isCurrent ||
+        activeVersion.id === currentVersionId;
+
+    const savedOcrText = activeFile?.ocrText ?? '';
 
     const [ocrText, setOcrText] = useState(savedOcrText);
     const [ocrLanguage, setOcrLanguage] = useState<OcrLanguageOption>(
-        normalizeLanguage(document.file?.ocrLanguage),
+        normalizeLanguage(activeFile?.ocrLanguage),
     );
     const [detectedPageCount, setDetectedPageCount] = useState<number | null>(
-        document.file?.pageCount ?? null,
+        activeFile?.pageCount ?? null,
     );
     const [savingOcr, setSavingOcr] = useState(false);
 
-    const hasUnsavedOcr = ocrText.trim() !== savedOcrText.trim();
+    useEffect(() => {
+        setOcrText(activeFile?.ocrText ?? '');
+        setOcrLanguage(normalizeLanguage(activeFile?.ocrLanguage));
+        setDetectedPageCount(activeFile?.pageCount ?? null);
+    }, [
+        activeFile?.versionId,
+        activeFile?.ocrText,
+        activeFile?.ocrLanguage,
+        activeFile?.pageCount,
+    ]);
+
+    const hasUnsavedOcr =
+        isViewingCurrent && ocrText.trim() !== savedOcrText.trim();
 
     const persistOcr = (payload: {
         text: string;
@@ -179,22 +236,44 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
 
                     {/* Action buttons */}
                     <div className="flex flex-wrap items-center gap-2">
-                        {document.file?.downloadUrl && (
+                        {activeFile?.downloadUrl && (
                             <a
-                                href={document.file.downloadUrl}
-                                className="inline-flex h-9.5 items-center gap-2 rounded-[9px] bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                                href={activeFile.downloadUrl}
+                                className={cn(
+                                    'inline-flex h-9.5 items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-colors',
+                                    document.status === 'draft' ||
+                                        document.status === 'rejected'
+                                        ? 'border border-border bg-card text-foreground hover:bg-sidebar'
+                                        : 'bg-primary text-primary-foreground hover:bg-primary/90',
+                                )}
                             >
                                 <Download className="size-4" />
-                                <span>Unduh</span>
+                                <span>Download</span>
                             </a>
                         )}
 
                         {(document.status === 'draft' ||
                             document.status === 'rejected') && (
+                            <Link
+                                href={`/dokumen/${document.id}/revisi`}
+                                data-test="upload-revision-button"
+                                className={cn(
+                                    'inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-colors',
+                                    document.status === 'rejected'
+                                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                                        : 'border border-border bg-card text-foreground hover:bg-sidebar',
+                                )}
+                            >
+                                <Upload className="size-3.5" />
+                                <span>Upload Revisi</span>
+                            </Link>
+                        )}
+
+                        {document.status === 'draft' && (
                             <button
                                 type="button"
                                 onClick={handleSubmitReview}
-                                className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[9px] border border-border bg-card px-3.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-sidebar"
+                                className="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[9px] bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                             >
                                 <Send className="size-3.5" />
                                 <span>Ajukan Review</span>
@@ -213,21 +292,126 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
                     </div>
                 </div>
 
+                {/* Rejection Reason Notice */}
+                {document.status === 'rejected' && document.latestRejection && (
+                    <div
+                        data-test="rejection-reason-banner"
+                        className="flex items-start gap-3 rounded-[12px] border border-[#F5C2C2] bg-[#FEF2F2] px-4 py-3.5 dark:border-red-900/50 dark:bg-red-950/30"
+                    >
+                        <AlertCircle className="mt-0.5 size-4.5 shrink-0 text-[#C83232] dark:text-red-400" />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-[13px] font-bold text-[#991B1B] dark:text-red-300">
+                                    Ditolak oleh{' '}
+                                    {document.latestRejection.reviewerName}
+                                </p>
+                                <span className="text-[11.5px] text-[#B91C1C]/80 dark:text-red-400/80">
+                                    {document.latestRejection.reviewedAtLabel}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-[#7F1D1D] dark:text-red-200">
+                                {document.latestRejection.notes}
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* 2-Column Layout matching design screenshot */}
                 <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-                    {/* Left Column: PDF.js Preview & OCR Result Card */}
-                    <div className="min-w-0 flex-1">
-                        {document.file && document.file.exists ? (
+                    {/* Left Column: Version Switcher + PDF.js Preview & OCR Result Card */}
+                    <div className="min-w-0 flex-1 space-y-3">
+                        {document.versions.length > 1 && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-border bg-card px-4 py-2.5">
+                                <div className="flex items-center gap-2.5">
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button
+                                                type="button"
+                                                data-test="version-switcher-trigger"
+                                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] border border-border bg-sidebar/50 px-3 text-[12.5px] font-semibold text-foreground transition-colors hover:bg-sidebar"
+                                            >
+                                                <span>
+                                                    {activeVersion?.label ??
+                                                        document.version}
+                                                    {isViewingCurrent
+                                                        ? ' · terbaru'
+                                                        : ''}
+                                                </span>
+                                                <ChevronDown className="size-3.5 text-muted-foreground" />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="start"
+                                            className="w-64 rounded-[10px]"
+                                        >
+                                            {document.versions.map((ver) => (
+                                                <DropdownMenuItem
+                                                    key={ver.id}
+                                                    onClick={() =>
+                                                        setSelectedVersionId(
+                                                            ver.id,
+                                                        )
+                                                    }
+                                                    className="cursor-pointer justify-between gap-2 text-[12.5px]"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="font-semibold text-foreground">
+                                                            {ver.label}
+                                                            {ver.isCurrent
+                                                                ? ' · terbaru'
+                                                                : ''}
+                                                        </p>
+                                                        <p className="truncate text-[11px] text-muted-foreground">
+                                                            {ver.uploadedByName}{' '}
+                                                            ·{' '}
+                                                            {ver.createdAtLabel}
+                                                        </p>
+                                                    </div>
+                                                    {ver.id ===
+                                                        activeFile?.versionId && (
+                                                        <Check className="size-3.5 shrink-0 text-primary" />
+                                                    )}
+                                                </DropdownMenuItem>
+                                            ))}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+
+                                    {!isViewingCurrent && (
+                                        <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
+                                            Menampilkan versi lama untuk
+                                            perbandingan
+                                        </span>
+                                    )}
+                                </div>
+
+                                {!isViewingCurrent && currentVersionId && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setSelectedVersionId(
+                                                currentVersionId,
+                                            )
+                                        }
+                                        className="cursor-pointer text-[12px] font-semibold text-primary hover:underline"
+                                    >
+                                        Kembali ke terbaru
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
+                        {activeFile && activeFile.exists ? (
                             <DocumentPreviewCard
-                                source={document.file.previewUrl}
-                                fileName={document.file.name}
-                                fileSize={document.file.size}
-                                mimeType={document.file.mimeType}
+                                key={activeFile.versionId}
+                                source={activeFile.previewUrl}
+                                fileName={activeFile.name}
+                                fileSize={activeFile.size}
+                                mimeType={activeFile.mimeType}
                                 initialPageCount={detectedPageCount}
-                                downloadUrl={document.file.downloadUrl}
+                                downloadUrl={activeFile.downloadUrl}
                                 ocrText={ocrText}
                                 ocrLanguage={ocrLanguage}
-                                editableOcr
+                                editableOcr={isViewingCurrent}
                                 savingOcr={savingOcr}
                                 hasUnsavedOcr={hasUnsavedOcr}
                                 onOcrLanguageChange={setOcrLanguage}
@@ -341,6 +525,90 @@ export default function DocumentShow({ document }: DocumentShowPageProps) {
                                 </dd>
                             </dl>
                         </div>
+
+                        {document.versions.length > 0 && (
+                            <div className="rounded-[14px] border border-border bg-card p-5">
+                                <div className="flex items-center justify-between">
+                                    <h2 className="flex items-center gap-1.5 text-[14px] font-bold text-foreground">
+                                        <History className="size-4 text-primary" />
+                                        Riwayat Versi
+                                    </h2>
+                                    <span className="text-[11.5px] text-muted-foreground">
+                                        {document.versions.length} versi
+                                    </span>
+                                </div>
+
+                                <div className="mt-3 space-y-2">
+                                    {document.versions.map((ver) => {
+                                        const isSelected =
+                                            ver.id === activeFile?.versionId;
+
+                                        return (
+                                            <div
+                                                key={ver.id}
+                                                onClick={() =>
+                                                    setSelectedVersionId(ver.id)
+                                                }
+                                                role="button"
+                                                tabIndex={0}
+                                                onKeyDown={(e) => {
+                                                    if (
+                                                        e.key === 'Enter' ||
+                                                        e.key === ' '
+                                                    ) {
+                                                        e.preventDefault();
+                                                        setSelectedVersionId(
+                                                            ver.id,
+                                                        );
+                                                    }
+                                                }}
+                                                className={cn(
+                                                    'flex cursor-pointer items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 transition-colors',
+                                                    isSelected
+                                                        ? 'border-primary bg-[#F2F7F4] dark:bg-primary/10'
+                                                        : 'border-border bg-sidebar/30 hover:bg-sidebar/60',
+                                                )}
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="text-[12.5px] font-bold text-foreground">
+                                                            {ver.label}
+                                                        </span>
+                                                        {ver.isCurrent && (
+                                                            <span className="rounded-[5px] bg-[#E4F3EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#1A7A58] dark:bg-primary/20 dark:text-emerald-300">
+                                                                Terbaru
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                        {ver.uploadedByName} ·{' '}
+                                                        {ver.createdAtLabel}
+                                                    </p>
+                                                    {ver.changeNotes && (
+                                                        <p className="mt-1 line-clamp-2 text-[11.5px] text-foreground/80">
+                                                            {ver.changeNotes}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                {ver.downloadUrl && (
+                                                    <a
+                                                        href={ver.downloadUrl}
+                                                        onClick={(e) =>
+                                                            e.stopPropagation()
+                                                        }
+                                                        aria-label={`Unduh ${ver.label}`}
+                                                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] text-muted-foreground transition-colors hover:bg-white hover:text-foreground dark:hover:bg-card"
+                                                    >
+                                                        <Download className="size-3.5" />
+                                                    </a>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         {document.description && (
                             <div className="rounded-[14px] border border-border bg-card p-5">
