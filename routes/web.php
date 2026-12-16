@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FolderController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +17,7 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('cari', GlobalSearchController::class)->name('global-search');
 
     Route::get('dokumen', [DocumentController::class, 'index'])->name('documents.index');
     Route::get('folder/{folder?}', [FolderController::class, 'index'])->name('folders.index');
